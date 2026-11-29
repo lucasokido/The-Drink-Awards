@@ -1,0 +1,524 @@
+import React, { useEffect, useState, useRef, useCallback } from 'react';
+import { api, loadSession, saveSession, clearSession } from '../services/api.js';
+import {
+  getAvatarEmoji,
+  getRandomAvatar,
+  generateRandomGamerName
+} from '../data/avatars.js';
+import PlayerCircle from '../components/PlayerCircle.jsx';
+import PlayerInspectModal from '../components/PlayerInspectModal.jsx';
+import PlayedCardPopup from '../components/PlayedCardPopup.jsx';
+import ShotPopup from '../components/ShotPopup.jsx';
+import InteractiveCard from '../components/InteractiveCard.jsx';
+import RightSidebar from '../components/RightSidebar.jsx';
+import DeckConfigSidebar from '../components/DeckConfigSidebar.jsx';
+
+const POLL_INTERVAL_MS = 1200;
+
+export default function Room({ roomCode, onLeave }) {
+  const [session, setSession] = useState(() => loadSession(roomCode));
+  const [joinName, setJoinName] = useState('');
+  const [joinAvatar, setJoinAvatar] = useState(() => getRandomAvatar());
+
+  const [state, setState] = useState(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 1024);
+  const [deckSidebarOpen, setDeckSidebarOpen] = useState(false);
+  const [inspectedPlayerId, setInspectedPlayerId] = useState(null);
+  const [selectedHandCard, setSelectedHandCard] = useState(null);
+  const [selectedTarget, setSelectedTarget] = useState('');
+  const [copiedCode, setCopiedCode] = useState(false);
+
+  // Filas independentes de Popups (cartas usadas + shots a beber)
+  const [cardPopupQueue, setCardPopupQueue] = useState([]);
+  const [shotPopupQueue, setShotPopupQueue] = useState([]);
+
+  const versionRef = useRef(0);
+  const seenPlayIdsRef = useRef(new Set());
+  const seenShotIdsRef = useRef(new Set());
+  const hasHydratedRef = useRef(false);
+
+  const applyState = useCallback((nextState) => {
+    if (!nextState) return;
+    versionRef.current = nextState.version;
+    setState(nextState);
+
+    const plays = nextState.recentPlays || [];
+    const shots = nextState.myShotAlerts || [];
+
+    // Na primeira carga da sala, marca histórico existente como visto para não disparar popups antigos
+    if (!hasHydratedRef.current) {
+      hasHydratedRef.current = true;
+      plays.forEach((p) => seenPlayIdsRef.current.add(p.playId));
+      shots.forEach((s) => seenShotIdsRef.current.add(s.alertId));
+      return;
+    }
+
+    // Enfileira qualquer nova carta jogada
+    const newPlays = plays.filter((p) => !seenPlayIdsRef.current.has(p.playId));
+    if (newPlays.length > 0) {
+      newPlays.forEach((p) => seenPlayIdsRef.current.add(p.playId));
+      setCardPopupQueue((prev) => [...prev, ...newPlays]);
+    }
+
+    // Enfileira qualquer novo shot obrigatório para este participante
+    const newShots = shots.filter((s) => !seenShotIdsRef.current.has(s.alertId));
+    if (newShots.length > 0) {
+      newShots.forEach((s) => seenShotIdsRef.current.add(s.alertId));
+      setShotPopupQueue((prev) => [...prev, ...newShots]);
+    }
+  }, []);
+
+  // Short Polling contínuo
+  useEffect(() => {
+    if (!session) return undefined;
+    let active = true;
+    let timerId;
+
+    const poll = async () => {
+      try {
+        const res = await api.getState(roomCode, session, versionRef.current);
+        if (!active) return;
+        if (!res.unchanged && res.state) {
+          applyState(res.state);
+        }
+        setError('');
+      } catch (err) {
+        if (!active) return;
+        if (err.status === 401 || err.status === 404) {
+          clearSession(roomCode);
+          setSession(null);
+        }
+        setError(err.message);
+      } finally {
+        if (active) {
+          timerId = setTimeout(poll, POLL_INTERVAL_MS);
+        }
+      }
+    };
+
+    poll();
+    return () => {
+      active = false;
+      clearTimeout(timerId);
+    };
+  }, [roomCode, session, applyState]);
+
+  const runAction = async (fn) => {
+    setBusy(true);
+    setError('');
+    try {
+      const res = await fn();
+      if (res?.state) applyState(res.state);
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // Saída limpa: avisa o backend, limpa sessão da aba e volta para o início
+  const handleExitRoom = async () => {
+    if (session) {
+      await api.leaveRoom(roomCode, session);
+      clearSession(roomCode);
+    }
+    onLeave();
+  };
+
+  if (!session) {
+    const handleQuickJoin = async (e) => {
+      e.preventDefault();
+      setBusy(true);
+      setError('');
+      try {
+        const finalName = joinName.trim() || generateRandomGamerName();
+        const { session: newSession, state: initialState } = await api.joinRoom(
+          roomCode,
+          finalName,
+          joinAvatar
+        );
+        saveSession(roomCode, newSession);
+        setSession(newSession);
+        applyState(initialState);
+      } catch (err) {
+        setError(err.message);
+      } finally {
+        setBusy(false);
+      }
+    };
+
+    return (
+      <main className="home-arena-bg">
+        <div className="home-card gartic-card">
+          <h2>Entrar na Sala {roomCode}</h2>
+          <div className="avatar-picker">
+            <div className="avatar-preview-wrap">
+              <div
+                className="avatar-preview-circle"
+                style={{ backgroundColor: joinAvatar.bg }}
+                onClick={() => setJoinAvatar(getRandomAvatar())}
+              >
+                <span>{getAvatarEmoji(joinAvatar.iconId)}</span>
+              </div>
+              <button
+                type="button"
+                className="avatar-reroll-btn"
+                onClick={() => setJoinAvatar(getRandomAvatar())}
+              >
+                🎲
+              </button>
+            </div>
+          </div>
+          <form className="stack" onSubmit={handleQuickJoin}>
+            <input
+              type="text"
+              maxLength={24}
+              placeholder="Seu apelido (vazio = aleatório)"
+              value={joinName}
+              onChange={(e) => setJoinName(e.target.value)}
+            />
+            <button type="submit" className="btn-gold full-width" disabled={busy}>
+              {busy ? 'Entrando...' : 'Entrar na Mesa'}
+            </button>
+            <button type="button" className="btn-ghost" onClick={onLeave}>
+              Voltar
+            </button>
+          </form>
+          {error && <div className="alert-error">{error}</div>}
+        </div>
+      </main>
+    );
+  }
+
+  if (!state) {
+    return (
+      <main className="home-arena-bg">
+        <div className="home-card">
+          <h2>Sincronizando sala {roomCode}...</h2>
+          <p className="muted">Carregando mesa, cartas e jogadores.</p>
+          {error && <div className="alert-error">{error}</div>}
+        </div>
+      </main>
+    );
+  }
+
+  const me = state.players.find((p) => p.id === session.playerId);
+  const isOwner = state.ownerId === session.playerId;
+  const inspectedPlayer = inspectedPlayerId
+    ? state.players.find((p) => p.id === inspectedPlayerId)
+    : null;
+
+  const currentCardPopup = cardPopupQueue[0] || null;
+  const currentShotPopup = shotPopupQueue[0] || null;
+
+  const handleCopyCode = () => {
+    navigator.clipboard?.writeText(state.code);
+    setCopiedCode(true);
+    setTimeout(() => setCopiedCode(false), 1600);
+  };
+
+  const handlePlaySelectedCard = async () => {
+    if (!selectedHandCard) return;
+    const ok = await runAction(() =>
+      api.playCard(roomCode, session, selectedHandCard.instanceId, selectedTarget || null)
+    );
+    if (ok) {
+      setSelectedHandCard(null);
+      setSelectedTarget('');
+    }
+  };
+
+  return (
+    <div className="wb-shell">
+      <main className="wb-arena">
+        {/* HUD Superior */}
+        <header className="wb-top-hud">
+          <div className="hud-group">
+            <button
+              className="hud-icon-btn leave-btn"
+              onClick={handleExitRoom}
+              title="Sair da sala"
+              aria-label="Sair da sala"
+            >
+              ✕
+            </button>
+            <button
+              className="hud-pill code-pill"
+              onClick={handleCopyCode}
+              title="Copiar código da sala"
+            >
+              <span>SALA</span>
+              <strong>{state.code}</strong>
+              <small>{copiedCode ? '✓' : '⧉'}</small>
+            </button>
+            <div className="hud-pill" title="Jogadores na sala">
+              👥 <strong>{state.players.length}</strong>
+            </div>
+            <div className="hud-pill" title="Seus acertos no bolão">
+              🏆 <strong>{me?.correctPicks ?? 0}</strong>
+            </div>
+            <div className="hud-pill" title="Seus shots tomados">
+              🥃 <strong>{me?.shots ?? 0}</strong>
+            </div>
+          </div>
+
+          <div className="hud-group">
+            <div className="hud-pill subtle" title="Cartas padrão por mão">
+              Mão: <strong>{state.defaultHandSize}🃏</strong>
+            </div>
+            <div className="hud-pill subtle" title="Limite de marcas para estourar">
+              Limite: <strong>{state.maxMarks}♥</strong>
+            </div>
+            {isOwner && (
+              <button
+                className="hud-pill owner-pill"
+                onClick={() => setDeckSidebarOpen(true)}
+              >
+                👑 Baralho ({state.totalConfiguredCards})
+              </button>
+            )}
+            {!sidebarOpen && (
+              <button
+                className="hud-icon-btn"
+                onClick={() => setSidebarOpen(true)}
+                title="Abrir Placar, Histórico e Controles"
+              >
+                ❮
+              </button>
+            )}
+          </div>
+        </header>
+
+        {error && <div className="floating-toast error">{error}</div>}
+
+        {state.isCycleEndRound && state.status === 'playing' && (
+          <div className="floating-toast warn">
+            Fim do Ciclo {state.cycle}!{' '}
+            {state.autoResolveCycle
+              ? 'Ao avançar para o próximo ciclo, os shots e novas cartas serão aplicados automaticamente.'
+              : 'Cartas restantes valem 1 shot cada.'}
+          </div>
+        )}
+
+        {/* Palco Circular Central */}
+        <div className="wb-arena-center">
+          <PlayerCircle
+            players={state.players}
+            myId={session.playerId}
+            isOwner={isOwner}
+            busy={busy}
+            status={state.status}
+            round={state.round}
+            maxRounds={state.maxRounds}
+            cycle={state.cycle}
+            maxCycles={state.maxCycles}
+            isCycleEndRound={state.isCycleEndRound}
+            autoResolveCycle={state.autoResolveCycle}
+            maxMarks={state.maxMarks}
+            deckCount={state.deckCount}
+            discardCount={state.discardCount}
+            revealHands={state.revealHands}
+            onSelectPlayer={(id) => setInspectedPlayerId(id)}
+            onStepRound={(nextRound) =>
+              runAction(() => api.ownerSetRound(roomCode, session, nextRound))
+            }
+          />
+        </div>
+
+        {/* Placar Final */}
+        {state.status === 'finished' && (
+          <div className="victory-overlay">
+            <div className="inspect-modal">
+              <h2>🏆 Fim de Jogo — Ranking Final</h2>
+              <p className="muted">Desempate: menos marcas no contador.</p>
+              <div className="ranking-list">
+                {state.ranking.map((r) => (
+                  <div key={r.id} className={`ranking-row pos-${r.position}`}>
+                    <span>#{r.position}</span>
+                    <strong>{r.name}</strong>
+                    <span>{r.correctPicks} bolão</span>
+                    <span>{r.marks}♥</span>
+                    <span>{r.shots}🥃</span>
+                  </div>
+                ))}
+              </div>
+              {isOwner && (
+                <button
+                  className="btn-gold full-width"
+                  disabled={busy}
+                  onClick={() => runAction(() => api.ownerCommand(roomCode, session, 'restart_match'))}
+                >
+                  Iniciar Nova Partida
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Doca Inferior */}
+        <footer className="wb-bottom-dock">
+          <div className="dock-outcomes">
+            <button
+              className="dock-action ok"
+              disabled={busy || state.status === 'finished'}
+              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'correct'))}
+            >
+              ✓ Bolão
+            </button>
+            <button
+              className="dock-action warn"
+              disabled={busy || state.status === 'finished'}
+              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'quick_miss'))}
+            >
+              +1♥ Rápida
+            </button>
+            <button
+              className="dock-action danger"
+              disabled={busy || state.status === 'finished'}
+              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'important_miss'))}
+            >
+              🥃 Importante
+            </button>
+          </div>
+
+          <div className="dock-hand">
+            {!me?.hand || me.hand.length === 0 ? (
+              <span className="muted">Sem cartas na mão</span>
+            ) : (
+              me.hand.map((card) => (
+                <button
+                  key={card.instanceId}
+                  type="button"
+                  className={`dock-card-pill cost-${card.cost}`}
+                  onClick={() => setSelectedHandCard(card)}
+                >
+                  <span className="dock-card-cost">{card.cost}</span>
+                  <span className="dock-card-name">{card.name}</span>
+                </button>
+              ))
+            )}
+          </div>
+
+          <div className="dock-status">
+            <span className={`status-chip ${me?.playedThisRound ? 'used' : 'ready'}`}>
+              {me?.playedThisRound ? 'Carta usada' : '1 carta livre'}
+            </span>
+          </div>
+        </footer>
+      </main>
+
+      {/* Painel Lateral Direito */}
+      <RightSidebar
+        state={state}
+        isOwner={isOwner}
+        isOpen={sidebarOpen}
+        onToggleOpen={() => setSidebarOpen((prev) => !prev)}
+        busy={busy}
+        onSelectPlayer={(id) => setInspectedPlayerId(id)}
+        onSetRound={(r) => runAction(() => api.ownerSetRound(roomCode, session, r))}
+        onUpdateSettings={(settings) =>
+          runAction(() => api.ownerUpdateSettings(roomCode, session, settings))
+        }
+        onCommand={(cmd, payload) =>
+          runAction(() => api.ownerCommand(roomCode, session, cmd, payload))
+        }
+        onOpenDeckSidebar={() => setDeckSidebarOpen(true)}
+      />
+
+      {/* Modal para jogar carta da própria mão */}
+      {selectedHandCard && (
+        <div className="modal-backdrop" onClick={() => setSelectedHandCard(null)}>
+          <div className="play-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="inspect-header">
+              <h3>{selectedHandCard.name}</h3>
+              <button className="btn-ghost btn-sm" onClick={() => setSelectedHandCard(null)}>
+                ✕
+              </button>
+            </div>
+
+            <InteractiveCard card={selectedHandCard} size="lg" />
+
+            <div className="play-modal-controls">
+              <select
+                value={selectedTarget}
+                onChange={(e) => setSelectedTarget(e.target.value)}
+              >
+                <option value="">Alvo da carta (opcional / mesa)</option>
+                {state.players.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} {p.id === me?.id ? '(Você)' : ''}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                className="btn-gold btn-lg full-width"
+                disabled={busy || me?.playedThisRound || state.status === 'finished'}
+                onClick={handlePlaySelectedCard}
+              >
+                {me?.playedThisRound
+                  ? 'Limite de 1 carta/rodada atingido'
+                  : `Jogar Carta (Custo ${selectedHandCard.cost}♥)`}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Inspeção do Jogador */}
+      <PlayerInspectModal
+        player={inspectedPlayer}
+        maxMarks={state.maxMarks}
+        isMe={inspectedPlayer?.id === me?.id}
+        isOwner={isOwner}
+        revealHands={state.revealHands}
+        busy={busy}
+        onClose={() => setInspectedPlayerId(null)}
+        onOwnerMarks={(pid, payload) =>
+          runAction(() => api.ownerSetPlayerMarks(roomCode, session, pid, payload))
+        }
+        onOwnerStats={(pid, payload) =>
+          runAction(() => api.ownerSetPlayerStats(roomCode, session, pid, payload))
+        }
+      />
+
+      {/* Popup Global de Carta Jogada (fila) */}
+      {currentCardPopup && (
+        <PlayedCardPopup
+          key={currentCardPopup.playId}
+          playData={currentCardPopup}
+          onDismiss={() => setCardPopupQueue((prev) => prev.slice(1))}
+        />
+      )}
+
+      {/* Popup de Shots Obrigatórios (aparece acima quando não houver carta sendo arrastada, ou logo após) */}
+      {!currentCardPopup && currentShotPopup && (
+        <ShotPopup
+          key={currentShotPopup.alertId}
+          alertData={currentShotPopup}
+          onDismiss={() => setShotPopupQueue((prev) => prev.slice(1))}
+        />
+      )}
+
+      {/* Catálogo Amplo do Baralho (3+ colunas, apenas Dono) */}
+      {isOwner && (
+        <DeckConfigSidebar
+          isOpen={deckSidebarOpen}
+          onClose={() => setDeckSidebarOpen(false)}
+          catalog={state.catalog}
+          deckConfig={state.deckConfig}
+          totalConfiguredCards={state.totalConfiguredCards}
+          busy={busy}
+          onChangeCopies={(updates) =>
+            runAction(() => api.ownerUpdateDeckConfig(roomCode, session, updates))
+          }
+        />
+      )}
+    </div>
+  );
+}

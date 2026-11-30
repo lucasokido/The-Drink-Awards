@@ -1,0 +1,242 @@
+/* Carta Interativa (PNG + Texto) */
+.icard {
+  position: relative;
+  border-radius: 14px;
+  overflow: hidden;
+  background: #0f131b;
+  border: 2px solid var(--card-accent);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+  cursor: pointer;
+  user-select: none;
+  aspect-ratio: 5 / 7;
+}
+.icard-sm { width: 120px; }
+.icard-md { width: 170px; }
+.icard-lg { width: min(74vw, 270px); }
+.icard-fluid { width: 100%; }
+.icard-img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+.icard-fallback {
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(160deg, #222a3d 0%, #0d111a 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 16px;
+  gap: 8px;
+}
+.icard-kicker { color: var(--gold); font-size: 0.7rem; letter-spacing: 0.16em; font-weight: 800; }
+.icard-fallback-title { font-size: 1.25rem; }
+.icard-fallback-path { color: var(--muted); font-size: 0.7rem; }
+
+.icard-cost {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  color: #fff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.6);
+}
+
+.icard-tap-hint {
+  position: absolute;
+  bottom: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(0, 0, 0, 0.72);
+  color: #e2e8f0;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  white-space: nowrap;
+}
+
+.icard-text-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(11, 15, 23, 0.94);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+.icard-text-head { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.icard-text-cost { background: var(--card-accent); color: #fff; font-size: 0.72rem; font-weight: 800; padding: 2px 8px; border-radius: 999px; }
+.icard-text-body { display: flex; flex-direction: column; gap: 10px; font-size: 0.85rem; line-height: 1.4; overflow-y: auto; }
+.icard-text-body span { display: block; font-size: 0.68rem; letter-spacing: 0.1em; color: var(--gold-soft); font-weight: 800; margin-bottom: 2px; }
+.icard-text-foot { text-align: center; font-size: 0.7rem; color: var(--muted); }
+
+/* Popups com Swipe (Carta Jogada e Shots) */
+.played-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(5, 8, 12, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.played-popup-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  touch-action: none;
+  cursor: grab;
+  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.24s ease;
+}
+.played-popup-stage.is-dragging { cursor: grabbing; transition: none; }
+
+.played-popup-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: rgba(17, 22, 32, 0.95);
+  border: 1px solid var(--gold);
+  padding: 8px 14px;
+  border-radius: 999px;
+  font-size: 0.88rem;
+}
+.mini-avatar-circle { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; }
+.played-popup-meta span { color: var(--gold-soft); font-weight: 700; }
+.explode-pill { background: var(--danger); color: #fff; font-size: 0.7rem; font-weight: 800; padding: 3px 8px; border-radius: 999px; }
+.played-popup-hint { font-size: 0.8rem; color: #cbd5e1; background: rgba(15, 20, 28, 0.8); padding: 6px 14px; border-radius: 999px; text-align: center; }
+
+.shot-card-popup {
+  width: min(84vw, 310px);
+  background: linear-gradient(160deg, #3b0d14 0%, #19090d 55%, #11131b 100%);
+  border: 2px solid var(--danger);
+  border-radius: 18px;
+  padding: 22px 20px;
+  box-shadow: 0 20px 60px rgba(239, 68, 68, 0.35);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 12px;
+  user-select: none;
+}
+.shot-kicker { font-size: 0.7rem; letter-spacing: 0.14em; color: #fca5a5; font-weight: 700; }
+.shot-glass-icon { font-size: 3.4rem; line-height: 1; }
+.shot-title { font-size: 1.3rem; color: #fff; }
+.shot-amount-badge { background: var(--danger); color: #fff; font-size: 1.05rem; font-weight: 900; padding: 6px 16px; border-radius: 999px; }
+.shot-subtitle { font-size: 0.88rem; color: #fecaca; line-height: 1.4; }
+.shot-cards-list { width: 100%; background: rgba(0, 0, 0, 0.35); border-radius: 10px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; font-size: 0.75rem; color: var(--muted); }
+.shot-card-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
+
+/* Modais (Inspetor, Detalhe, Alvo, Vitória) */
+.modal-backdrop,
+.victory-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  background: rgba(0, 0, 0, 0.72);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.inspect-modal,
+.play-modal,
+.quick-target-modal {
+  width: 100%;
+  max-width: 520px;
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.play-modal { max-width: 340px; align-items: center; }
+.play-modal .inspect-header, .play-modal-controls { width: 100%; }
+.play-modal-controls { display: flex; flex-direction: column; gap: 10px; }
+
+.quick-target-modal { max-width: 380px; }
+.quick-target-list { display: flex; flex-direction: column; gap: 8px; }
+.quick-target-btn { width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 10px; background: var(--panel-alt); border: 1px solid var(--border); padding: 10px 12px; }
+.quick-target-btn:hover:not(:disabled) { border-color: var(--gold); }
+.quick-target-btn strong { flex: 1; text-align: left; }
+
+.inspect-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.inspect-identity { display: flex; align-items: center; gap: 12px; }
+.inspect-avatar { width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; font-size: 1.5rem; border: 2px solid #fff; }
+.inspect-cards-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 8px; }
+.hidden-cards-preview { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 8px; }
+.hidden-card-large { width: 72px; height: 100px; border-radius: 10px; background: linear-gradient(145deg, #dc2626, #7f1d1d); border: 2px solid rgba(255, 255, 255, 0.3); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.inspect-owner-box { border-top: 1px solid var(--border); padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
+.inspect-owner-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.inspect-danger-zone { margin-top: 6px; padding-top: 10px; border-top: 1px dashed rgba(239, 68, 68, 0.35); }
+.btn-kick { background: rgba(153, 27, 27, 0.85); border: 1px solid var(--danger); color: #fee2e2; padding: 9px 12px; font-weight: 700; }
+.btn-kick:hover:not(:disabled) { background: #dc2626; color: #fff; }
+
+.ranking-list { display: flex; flex-direction: column; gap: 6px; }
+.ranking-row { display: grid; grid-template-columns: 36px 1fr auto auto auto; gap: 10px; padding: 8px 10px; background: var(--panel-alt); border-radius: 8px; font-size: 0.86rem; }
+.ranking-row.pos-1 { border: 1px solid var(--gold); }
+
+/* Catálogo de Baralho (3+ Colunas) */
+.deck-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1300;
+  background: rgba(4, 7, 12, 0.78);
+  backdrop-filter: blur(5px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.deck-catalog-modal {
+  width: min(94vw, 1140px);
+  height: min(90dvh, 860px);
+  background: var(--sidebar-bg);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.7);
+}
+.deck-catalog-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.deck-catalog-toolbar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; }
+.filter-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.pill { padding: 4px 9px; font-size: 0.76rem; background: var(--panel-alt); color: var(--muted); }
+.pill.active { background: var(--gold); color: #111; }
+
+.deck-catalog-grid {
+  flex: 1;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  padding-right: 6px;
+}
+.deck-catalog-item { background: var(--panel-alt); border: 1px solid var(--border); border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 10px; }
+.deck-catalog-item:hover { border-color: rgba(234, 179, 8, 0.5); }
+.deck-catalog-item.is-zero { opacity: 0.55; }
+.deck-catalog-footer { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.deck-catalog-meta { display: flex; flex-direction: column; min-width: 0; }
+.deck-catalog-meta strong { font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.deck-catalog-meta .muted { font-size: 0.72rem; }
+.qty-stepper { display: flex; align-items: center; gap: 6px; }
+.qty-stepper button { width: 28px; height: 28px; padding: 0; background: #0d1118; border-color: var(--border); }
+.qty-stepper span { min-width: 20px; text-align: center; font-weight: 700; }

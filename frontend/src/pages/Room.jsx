@@ -39,6 +39,13 @@ export default function Room({ roomCode, onLeave }) {
   const seenShotIdsRef = useRef(new Set());
   const hasHydratedRef = useRef(false);
 
+  const [pendingVote, setPendingVote] = useState(null); // null | 'correct' | 'miss'
+
+  // Reseta a seleção local sempre que mudar de rodada ou reiniciar
+  useEffect(() => {
+    setPendingVote(null);
+  }, [state?.round, state?.status]);
+
   const applyState = useCallback((nextState) => {
     if (!nextState) return;
     versionRef.current = nextState.version;
@@ -223,7 +230,21 @@ export default function Room({ roomCode, onLeave }) {
     ? state.players.find((p) => p.id === inspectedPlayerId)
     : null;
 
-  const isImportantRound = state.roundCategory !== 'quick';
+  const isImportantRound = state.roundCategory === 'important';
+  const confirmedVote = me?.roundVote || null; // null | 'correct' | 'miss'
+  const activeVote = confirmedVote || pendingVote;
+  const voteLocked = Boolean(confirmedVote) || state.status === 'finished';
+
+  const handleConfirmVote = async () => {
+    if (!pendingVote || voteLocked || busy) return;
+    const ok = await runAction(() =>
+      api.recordOutcome(roomCode, session, pendingVote)
+    );
+    if (ok) {
+      setPendingVote(null);
+    }
+  };
+
   const currentCardPopup = cardPopupQueue[0] || null;
   const currentShotPopup = shotPopupQueue[0] || null;
 
@@ -387,27 +408,47 @@ export default function Room({ roomCode, onLeave }) {
         {/* Doca Inferior: 2 botões simples de bolão (Acertei verde / Errei vermelho) + Sua Mão */}
         <footer className="wb-bottom-dock">
           <div className="dock-outcomes">
+            <div
+              className={`vote-toggle-group ${voteLocked ? 'is-locked' : ''}`}
+              role="radiogroup"
+              aria-label="Resultado do bolão na rodada"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeVote === 'correct'}
+                className={`vote-toggle-opt hit ${activeVote === 'correct' ? 'selected' : ''}`}
+                disabled={busy || voteLocked}
+                onClick={() => setPendingVote('correct')}
+                title="Selecionar: Acertei a categoria"
+              >
+                ✓ Acertei
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeVote === 'miss'}
+                className={`vote-toggle-opt miss ${activeVote === 'miss' ? 'selected' : ''}`}
+                disabled={busy || voteLocked}
+                onClick={() => setPendingVote('miss')}
+                title={
+                  isImportantRound
+                    ? 'Selecionar: Errei (‼️ Importante = 1 shot)'
+                    : 'Selecionar: Errei (⭕ Rápida = +1 marca)'
+                }
+              >
+                ✕ Errei <span className="vote-cat-tag">{isImportantRound ? '‼️' : '⭕'}</span>
+              </button>
+            </div>
+
             <button
               type="button"
-              className="dock-vote-btn vote-hit"
-              disabled={busy || state.status === 'finished'}
-              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'correct'))}
-              title="Acertei a categoria (+1 ponto no bolão)"
+              className={`vote-confirm-btn ${confirmedVote ? 'confirmed' : ''}`}
+              disabled={busy || voteLocked || !pendingVote}
+              onClick={handleConfirmVote}
             >
-              ✓ Acertei
-            </button>
-            <button
-              type="button"
-              className="dock-vote-btn vote-miss"
-              disabled={busy || state.status === 'finished'}
-              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'miss'))}
-              title={
-                isImportantRound
-                  ? 'Errei Categoria Importante (‼️ = 1 shot imediato)'
-                  : 'Errei Categoria Rápida (⭕ = +1 marca)'
-              }
-            >
-              ✕ Errei <span className="vote-cat-tag">{isImportantRound ? '‼️' : '⭕'}</span>
+              {confirmedVote ? '🔒 Confirmado' : 'Confirmar'}
             </button>
           </div>
 

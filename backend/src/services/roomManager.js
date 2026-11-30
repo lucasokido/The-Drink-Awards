@@ -253,6 +253,7 @@ function resolveCycleInternal(room, { finishedCycle, targetRound, finishMatch = 
       player.hand = [];
     }
     player.playedThisRound = false;
+    player.roundVote = null;
   }
 
   const penaltyText = penalties.length > 0
@@ -269,7 +270,7 @@ function resolveCycleInternal(room, { finishedCycle, targetRound, finishMatch = 
     }
     room.round = targetRound;
     room.cycle = getCycleFromRound(targetRound);
-    room.roundCategory = 'important'; // Sempre reseta para Importante (‼️)
+    room.roundCategory = room.defaultRoundCategory;
     room.revealHands = false;
     addEvent(
       room,
@@ -348,6 +349,7 @@ export function createRoom(ownerName, avatar = null) {
     hand: [],
     shotAlerts: [],
     playedThisRound: false,
+    roundVote: null,
     joinedAt: now,
     lastSeenAt: now,
     disconnectedAt: null
@@ -359,7 +361,8 @@ export function createRoom(ownerName, avatar = null) {
     status: 'playing',
     round: 1,
     cycle: 1,
-    roundCategory: 'important', // 'important' (‼️) | 'quick' (⭕)
+    defaultRoundCategory: 'quick',
+    roundCategory: 'quick',
     maxMarks: 5,
     defaultHandSize: 2,
     autoResolveCycle: true,
@@ -415,6 +418,7 @@ export function joinRoom(code, playerName, avatar = null) {
     hand: [],
     shotAlerts: [],
     playedThisRound: false,
+    roundVote: null,
     joinedAt: now,
     lastSeenAt: now,
     disconnectedAt: null
@@ -576,6 +580,12 @@ export function playCard(room, player, instanceId, targetPlayerId = null) {
 }
 
 export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
+  if (room.status === 'finished') {
+    const err = new Error('A partida já foi encerrada.');
+    err.status = 400;
+    throw err;
+  }
+
   const target = getPlayerOrThrow(room, targetPlayerId || actor.id);
   if (target.id !== actor.id && room.ownerId !== actor.id) {
     const err = new Error('Você só pode registrar resultado para si mesmo (ou ser o Dono).');
@@ -583,25 +593,34 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
     throw err;
   }
 
-  // 'miss' resolve automaticamente de acordo com a categoria ativa da rodada (‼️ Importante ou ⭕ Rápida)
+  // Impede alterar ou votar mais de uma vez na mesma rodada
+  if (target.roundVote !== null) {
+    const err = new Error('Você já confirmou sua escolha nesta rodada.');
+    err.status = 400;
+    throw err;
+  }
+
   let resolvedType = outcomeType;
   if (outcomeType === 'miss') {
-    resolvedType = room.roundCategory === 'quick' ? 'quick_miss' : 'important_miss';
+    resolvedType = room.roundCategory === 'important' ? 'important_miss' : 'quick_miss';
   }
 
   if (resolvedType === 'correct') {
     target.correctPicks += 1;
-    addEvent(room, 'score', `${target.name} acertou o bolão na Rodada ${room.round}!`);
+    target.roundVote = 'correct';
+    addEvent(room, 'score', `${target.name} confirmou ACERTO no bolão (Rodada ${room.round})!`);
   } else if (resolvedType === 'quick_miss') {
+    target.roundVote = 'miss';
     const exploded = applyMarksWithOverflow(room, target, 1, { applyOverflow: true });
     addEvent(
       room,
       exploded ? 'shot' : 'marks',
       exploded
-        ? `${target.name} errou (⭕ Rápida) e ESTOUROU! +1 shot e marcas zeradas.`
-        : `${target.name} errou (⭕ Rápida): +1 marca → ${target.marks}/${room.maxMarks}.`
+        ? `${target.name} confirmou ERRO (⭕ Rápida) e ESTOUROU! +1 shot e marcas zeradas.`
+        : `${target.name} confirmou ERRO (⭕ Rápida): +1 marca → ${target.marks}/${room.maxMarks}.`
     );
   } else if (resolvedType === 'important_miss') {
+    target.roundVote = 'miss';
     target.shots += 1;
     pushShotAlert(room, target, {
       shots: 1,
@@ -609,7 +628,7 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
       title: 'CATEGORIA IMPORTANTE (‼️)',
       subtitle: 'Você errou uma Categoria Importante. Beba 1 shot imediato!'
     });
-    addEvent(room, 'shot', `${target.name} errou (‼️ Importante): 1 shot imediato!`);
+    addEvent(room, 'shot', `${target.name} confirmou ERRO (‼️ Importante): 1 shot imediato!`);
   } else {
     const err = new Error('Tipo de resultado inválido.');
     err.status = 400;
@@ -622,7 +641,7 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
     source: 'roomManager.js:recordRoundOutcome',
     room,
     player: target,
-    action: `Resultado do bolão registrado: ${resolvedType} (categoria: ${room.roundCategory})`,
+    action: `Voto da rodada confirmado: ${target.roundVote} (${resolvedType})`,
     details: { marks: target.marks, shots: target.shots, correctPicks: target.correctPicks }
   });
 }
@@ -688,7 +707,7 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
 
   room.round = parsed;
   room.cycle = nextCycle;
-  room.roundCategory = 'important'; // Sempre reseta para Importante (‼️) a cada rodada passada
+  room.roundCategory = room.defaultRoundCategory; // Reseta para o padrão configurado da sala
   room.revealHands = false;
   if (room.status === 'finished' && parsed < MAX_ROUNDS) {
     room.status = 'playing';
@@ -696,23 +715,38 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
   if (resetPlayedFlags) {
     room.players.forEach((p) => {
       p.playedThisRound = false;
+      p.roundVote = null; // Libera nova escolha de Acertei/Errei na nova rodada
     });
   }
 
-  addEvent(room, 'owner', `Dono alterou a rodada: ${prevRound} → ${room.round} (Ciclo ${room.cycle}/6 • ‼️ Importante).`);
+  const catLabel = room.roundCategory === 'important' ? '‼️ Importante' : '⭕ Rápida';
+  addEvent(room, 'owner', `Dono alterou a rodada: ${prevRound} → ${room.round} (Ciclo ${room.cycle}/6 • ${catLabel}).`);
   touchRoom(room);
 
   serverLog({
     tag: 'OWNER',
     source: 'roomManager.js:ownerSetRound',
     room,
-    action: `Rodada alterada: ${prevRound} -> ${room.round} (resetado para important)`,
-    details: { prevCycle, nextCycle, autoResolveCycle: room.autoResolveCycle }
+    action: `Rodada alterada: ${prevRound} -> ${room.round} (resetado para ${room.roundCategory})`,
+    details: { prevCycle, nextCycle, defaultRoundCategory: room.defaultRoundCategory }
   });
 }
 
 export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResolveCycle, roundCategory }) {
   const changes = [];
+
+  if (defaultRoundCategory !== undefined) {
+    if (defaultRoundCategory !== 'important' && defaultRoundCategory !== 'quick') {
+      const err = new Error('Categoria padrão inválida (use "quick" ou "important").');
+      err.status = 400;
+      throw err;
+    }
+    if (room.defaultRoundCategory !== defaultRoundCategory) {
+      room.defaultRoundCategory = defaultRoundCategory;
+      const label = defaultRoundCategory === 'important' ? '‼️ Importante' : '⭕ Rápida';
+      changes.push(`padrão das rodadas: ${label}`);
+    }
+  }
 
   if (roundCategory !== undefined) {
     if (roundCategory !== 'important' && roundCategory !== 'quick') {
@@ -723,7 +757,7 @@ export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResol
     if (room.roundCategory !== roundCategory) {
       room.roundCategory = roundCategory;
       const label = roundCategory === 'important' ? '‼️ Importante (1 shot)' : '⭕ Rápida (+1 marca)';
-      changes.push(`categoria: ${label}`);
+      changes.push(`rodada atual: ${label}`);
     }
   }
 
@@ -992,7 +1026,7 @@ export function ownerExecuteCommand(room, command, payload = {}) {
       room.status = 'playing';
       room.round = 1;
       room.cycle = 1;
-      room.roundCategory = 'important';
+      room.roundCategory = room.defaultRoundCategory;
       room.revealHands = false;
       room.discard = [];
       room.recentPlays = [];
@@ -1004,6 +1038,7 @@ export function ownerExecuteCommand(room, command, payload = {}) {
         player.hand = [];
         player.shotAlerts = [];
         player.playedThisRound = false;
+        player.roundVote = null;
         dealCardsToPlayer(room, player, room.defaultHandSize);
       }
       addEvent(room, 'system', `Dono reiniciou a partida! (${room.defaultHandSize} cartas distribuídas por jogador).`);
@@ -1057,6 +1092,7 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
       shots: p.shots,
       correctPicks: p.correctPicks,
       playedThisRound: p.playedThisRound,
+      roundVote: p.roundVote,
       handCount: p.hand.length,
       hand: canSeeHand
         ? p.hand.map((inst) => ({
@@ -1087,6 +1123,7 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
     cycle: room.cycle,
     maxCycles: MAX_ROUNDS / ROUNDS_PER_CYCLE,
     isCycleEndRound,
+    defaultRoundCategory: room.defaultRoundCategory,
     roundCategory: room.roundCategory,
     maxMarks: room.maxMarks,
     defaultHandSize: room.defaultHandSize,

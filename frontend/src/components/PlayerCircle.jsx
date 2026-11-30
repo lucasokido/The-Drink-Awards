@@ -12,7 +12,7 @@ export default function PlayerCircle({
   cycle,
   maxCycles,
   isCycleEndRound,
-  roundCategory = 'important',
+  roundCategory = 'quick',
   autoResolveCycle,
   maxMarks,
   deckCount,
@@ -40,7 +40,7 @@ export default function PlayerCircle({
     status !== 'finished' &&
     (round < maxRounds || (round === maxRounds && autoResolveCycle));
 
-  const isImportant = roundCategory !== 'quick';
+  const isImportant = roundCategory === 'important';
   const nextCategory = isImportant ? 'quick' : 'important';
 
   return (

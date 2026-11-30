@@ -147,14 +147,25 @@ router.patch('/:code/owner/round', withRoomAuth, withOwnerAuth, (req, res, next)
 
 router.patch('/:code/owner/settings', withRoomAuth, withOwnerAuth, (req, res, next) => {
   try {
-    const { maxMarks, defaultHandSize, autoResolveCycle, roundCategory } = req.body || {};
-    ownerUpdateSettings(req.room, { maxMarks, defaultHandSize, autoResolveCycle, roundCategory });
+    const {
+      maxMarks,
+      defaultHandSize,
+      autoResolveCycle,
+      roundCategory,
+      defaultRoundCategory
+    } = req.body || {};
+    ownerUpdateSettings(req.room, {
+      maxMarks,
+      defaultHandSize,
+      autoResolveCycle,
+      roundCategory,
+      defaultRoundCategory
+    });
     res.json({ state: serializeRoomForPlayer(req.room, req.player.id) });
   } catch (err) {
     next(err);
   }
 });
-
 router.patch('/:code/owner/max-marks', withRoomAuth, withOwnerAuth, (req, res, next) => {
   try {
     ownerUpdateSettings(req.room, { maxMarks: req.body?.maxMarks });

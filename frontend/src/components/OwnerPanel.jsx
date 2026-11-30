@@ -13,6 +13,7 @@ export default function OwnerPanel({
   const safeMaxMarks = Number(state?.maxMarks ?? 5);
   const safeHandSize = Number(state?.defaultHandSize ?? 2);
   const safeAutoResolve = state?.autoResolveCycle ?? true;
+  const safeDefaultCat = state?.defaultRoundCategory || 'quick';
   const safeTotalCards = Number(state?.totalConfiguredCards ?? 54);
 
   const [roundInput, setRoundInput] = useState(String(safeRound));
@@ -56,6 +57,29 @@ export default function OwnerPanel({
           <span className="toggle-knob" />
         </span>
       </label>
+
+      {/* Padrão de categoria ao iniciar cada nova rodada */}
+      <div className="control-box">
+        <label>Padrão das novas rodadas</label>
+        <div className="default-cat-toggle">
+          <button
+            type="button"
+            className={`default-cat-btn quick ${safeDefaultCat === 'quick' ? 'active' : ''}`}
+            disabled={busy}
+            onClick={() => onUpdateSettings?.({ defaultRoundCategory: 'quick' })}
+          >
+            ⭕ Rápida
+          </button>
+          <button
+            type="button"
+            className={`default-cat-btn important ${safeDefaultCat === 'important' ? 'active' : ''}`}
+            disabled={busy}
+            onClick={() => onUpdateSettings?.({ defaultRoundCategory: 'important' })}
+          >
+            ‼️ Importante
+          </button>
+        </div>
+      </div>
 
       <div className="owner-grid">
         {/* Rodada */}

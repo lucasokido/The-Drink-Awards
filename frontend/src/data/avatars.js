@@ -14,18 +14,26 @@ export const AVATAR_ICONS = [
   { id: 'ghost', emoji: '👻', label: 'Fantasma' },
   { id: 'octopus', emoji: '🐙', label: 'Polvo' },
   { id: 'owl', emoji: '🦉', label: 'Coruja' },
-  { id: 'unicorn', emoji: '🦄', label: 'Lendário' }
+  { id: 'unicorn', emoji: '🦄', label: 'Unicórnio' },
+
+  { id: 'pregnant_man', emoji: '🫃', label: 'Homem grávido' },
+  { id: 'nerd', emoji: '🤓', label: 'Nerd' },
+  { id: 'duck', emoji: '🪿', label: 'Pato' },
+  { id: 'mage', emoji: '🧙‍♂️', label: 'Mago' },
+  { id: 'dice', emoji: '🎲', label: 'Guerreiro' }
 ];
 
 export const AVATAR_COLORS = [
-  '#2563eb',
-  '#7c3aed',
-  '#db2777',
-  '#ea580c',
-  '#059669',
-  '#0891b2',
-  '#ca8a04',
-  '#dc2626'
+  '#728fcc',
+  '#9981c4',
+  '#cf769e',
+  '#475c47',
+  '#8b778b',
+  '#d39b7c',
+  '#7caf9f',
+  '#6f9199',
+  '#b4a480',
+  '#a57e7e'
 ];
 
 const NAME_PREFIXES = [

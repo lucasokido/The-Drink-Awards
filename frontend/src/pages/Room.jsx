@@ -6,6 +6,7 @@ import {
   generateRandomGamerName
 } from '../data/avatars.js';
 import PlayerCircle from '../components/PlayerCircle.jsx';
+import PlayerHandFan from '../components/PlayerHandFan.jsx';
 import PlayerInspectModal from '../components/PlayerInspectModal.jsx';
 import PlayedCardPopup from '../components/PlayedCardPopup.jsx';
 import ShotPopup from '../components/ShotPopup.jsx';
@@ -14,6 +15,8 @@ import RightSidebar from '../components/RightSidebar.jsx';
 import DeckConfigSidebar from '../components/DeckConfigSidebar.jsx';
 
 const POLL_INTERVAL_MS = 1200;
+// Cartas cujo efeito automático no servidor depende de escolher um alvo específico
+const TARGET_REQUIRED_CARDS = new Set(['troca', 'crash', 'roubo']);
 
 export default function Room({ roomCode, onLeave }) {
   const [session, setSession] = useState(() => loadSession(roomCode));
@@ -28,7 +31,9 @@ export default function Room({ roomCode, onLeave }) {
   const [deckSidebarOpen, setDeckSidebarOpen] = useState(false);
   const [inspectedPlayerId, setInspectedPlayerId] = useState(null);
   const [selectedHandCard, setSelectedHandCard] = useState(null);
+  const [quickTargetCard, setQuickTargetCard] = useState(null);
   const [selectedTarget, setSelectedTarget] = useState('');
+  const [pendingVote, setPendingVote] = useState(null); // null | 'correct' | 'miss'
   const [copiedCode, setCopiedCode] = useState(false);
 
   const [cardPopupQueue, setCardPopupQueue] = useState([]);
@@ -38,13 +43,6 @@ export default function Room({ roomCode, onLeave }) {
   const seenPlayIdsRef = useRef(new Set());
   const seenShotIdsRef = useRef(new Set());
   const hasHydratedRef = useRef(false);
-
-  const [pendingVote, setPendingVote] = useState(null); // null | 'correct' | 'miss'
-
-  // Reseta a seleção local sempre que mudar de rodada ou reiniciar
-  useEffect(() => {
-    setPendingVote(null);
-  }, [state?.round, state?.status]);
 
   const applyState = useCallback((nextState) => {
     if (!nextState) return;
@@ -74,21 +72,21 @@ export default function Room({ roomCode, onLeave }) {
     }
   }, []);
 
-  // Notifica o backend ao fechar a aba/janela (soft disconnect de 4s)
+  useEffect(() => {
+    setPendingVote(null);
+  }, [state?.round, state?.status]);
+
+  // Notifica fechamento da aba/janela para saída automática
   useEffect(() => {
     if (!session) return undefined;
-
     const handlePageHide = () => {
       api.notifyWindowClosed(roomCode, session);
     };
-
     window.addEventListener('pagehide', handlePageHide);
-    return () => {
-      window.removeEventListener('pagehide', handlePageHide);
-    };
+    return () => window.removeEventListener('pagehide', handlePageHide);
   }, [roomCode, session]);
 
-  // Short Polling contínuo
+  // Polling contínuo
   useEffect(() => {
     if (!session) return undefined;
     let active = true;
@@ -231,19 +229,9 @@ export default function Room({ roomCode, onLeave }) {
     : null;
 
   const isImportantRound = state.roundCategory === 'important';
-  const confirmedVote = me?.roundVote || null; // null | 'correct' | 'miss'
+  const confirmedVote = me?.roundVote || null;
   const activeVote = confirmedVote || pendingVote;
   const voteLocked = Boolean(confirmedVote) || state.status === 'finished';
-
-  const handleConfirmVote = async () => {
-    if (!pendingVote || voteLocked || busy) return;
-    const ok = await runAction(() =>
-      api.recordOutcome(roomCode, session, pendingVote)
-    );
-    if (ok) {
-      setPendingVote(null);
-    }
-  };
 
   const currentCardPopup = cardPopupQueue[0] || null;
   const currentShotPopup = shotPopupQueue[0] || null;
@@ -252,6 +240,24 @@ export default function Room({ roomCode, onLeave }) {
     navigator.clipboard?.writeText(state.code);
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 1600);
+  };
+
+  // Jogar carta arrastando para cima
+  const handleDragPlayCard = async (card) => {
+    if (!card || me?.playedThisRound || state.status === 'finished') return;
+    const otherPlayers = state.players.filter((p) => p.id !== me?.id);
+    if (TARGET_REQUIRED_CARDS.has(card.id) && otherPlayers.length > 0) {
+      setQuickTargetCard(card);
+      return;
+    }
+    await runAction(() => api.playCard(roomCode, session, card.instanceId, null));
+  };
+
+  const handleConfirmQuickTarget = async (targetId) => {
+    if (!quickTargetCard) return;
+    const cardToPlay = quickTargetCard;
+    setQuickTargetCard(null);
+    await runAction(() => api.playCard(roomCode, session, cardToPlay.instanceId, targetId));
   };
 
   const handlePlaySelectedCard = async () => {
@@ -265,13 +271,15 @@ export default function Room({ roomCode, onLeave }) {
     }
   };
 
+  const handleConfirmVote = async () => {
+    if (!pendingVote || voteLocked || busy) return;
+    const ok = await runAction(() => api.recordOutcome(roomCode, session, pendingVote));
+    if (ok) setPendingVote(null);
+  };
+
   const handleKickPlayer = async (targetPlayerId) => {
-    const ok = await runAction(() =>
-      api.ownerKickPlayer(roomCode, session, targetPlayerId)
-    );
-    if (ok) {
-      setInspectedPlayerId(null);
-    }
+    const ok = await runAction(() => api.ownerKickPlayer(roomCode, session, targetPlayerId));
+    if (ok) setInspectedPlayerId(null);
   };
 
   return (
@@ -346,7 +354,7 @@ export default function Room({ roomCode, onLeave }) {
           </div>
         )}
 
-        {/* Palco Circular Central */}
+        {/* Palco Central: Oponentes com leques de cartas + Núcleo de Rodadas + Seu Perfil */}
         <div className="wb-arena-center">
           <PlayerCircle
             players={state.players}
@@ -374,6 +382,73 @@ export default function Room({ roomCode, onLeave }) {
             }
           />
         </div>
+
+        {/* Leque Interativo da Sua Mão (arraste p/ cima p/ jogar, clique p/ analisar) */}
+        <PlayerHandFan
+          cards={me?.hand || []}
+          playedThisRound={Boolean(me?.playedThisRound)}
+          disabled={state.status === 'finished'}
+          busy={busy}
+          onPlayCard={handleDragPlayCard}
+          onInspectCard={(card) => setSelectedHandCard(card)}
+        />
+
+        {/* Doca Inferior Compacta: Toggle exclusivo Acertei/Errei + Confirmar + Dica */}
+        <footer className="wb-bottom-dock">
+          <div className="dock-outcomes">
+            <div
+              className={`vote-toggle-group ${voteLocked ? 'is-locked' : ''}`}
+              role="radiogroup"
+              aria-label="Resultado do bolão na rodada"
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeVote === 'correct'}
+                className={`vote-toggle-opt hit ${activeVote === 'correct' ? 'selected' : ''}`}
+                disabled={busy || voteLocked}
+                onClick={() => setPendingVote('correct')}
+              >
+                ✓ Acertei
+              </button>
+
+              <button
+                type="button"
+                role="radio"
+                aria-checked={activeVote === 'miss'}
+                className={`vote-toggle-opt miss ${activeVote === 'miss' ? 'selected' : ''}`}
+                disabled={busy || voteLocked}
+                onClick={() => setPendingVote('miss')}
+                title={
+                  isImportantRound
+                    ? 'Errei (‼️ Importante = 1 shot)'
+                    : 'Errei (⭕ Rápida = +1 marca)'
+                }
+              >
+                ✕ Errei <span className="vote-cat-tag">{isImportantRound ? '‼️' : '⭕'}</span>
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className={`vote-confirm-btn ${confirmedVote ? 'confirmed' : ''}`}
+              disabled={busy || voteLocked || !pendingVote}
+              onClick={handleConfirmVote}
+            >
+              {confirmedVote ? '🔒 Confirmado' : 'Confirmar'}
+            </button>
+          </div>
+
+          <span className="dock-gesture-hint">
+            ⬆ Arraste uma carta p/ jogar • Clique p/ analisar
+          </span>
+
+          <div className="dock-status">
+            <span className={`status-chip ${me?.playedThisRound ? 'used' : 'ready'}`}>
+              {me?.playedThisRound ? 'Carta usada' : '1 carta livre'}
+            </span>
+          </div>
+        </footer>
 
         {/* Placar Final */}
         {state.status === 'finished' && (
@@ -404,78 +479,6 @@ export default function Room({ roomCode, onLeave }) {
             </div>
           </div>
         )}
-
-        {/* Doca Inferior: 2 botões simples de bolão (Acertei verde / Errei vermelho) + Sua Mão */}
-        <footer className="wb-bottom-dock">
-          <div className="dock-outcomes">
-            <div
-              className={`vote-toggle-group ${voteLocked ? 'is-locked' : ''}`}
-              role="radiogroup"
-              aria-label="Resultado do bolão na rodada"
-            >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={activeVote === 'correct'}
-                className={`vote-toggle-opt hit ${activeVote === 'correct' ? 'selected' : ''}`}
-                disabled={busy || voteLocked}
-                onClick={() => setPendingVote('correct')}
-                title="Selecionar: Acertei a categoria"
-              >
-                ✓ Acertei
-              </button>
-
-              <button
-                type="button"
-                role="radio"
-                aria-checked={activeVote === 'miss'}
-                className={`vote-toggle-opt miss ${activeVote === 'miss' ? 'selected' : ''}`}
-                disabled={busy || voteLocked}
-                onClick={() => setPendingVote('miss')}
-                title={
-                  isImportantRound
-                    ? 'Selecionar: Errei (‼️ Importante = 1 shot)'
-                    : 'Selecionar: Errei (⭕ Rápida = +1 marca)'
-                }
-              >
-                ✕ Errei <span className="vote-cat-tag">{isImportantRound ? '‼️' : '⭕'}</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              className={`vote-confirm-btn ${confirmedVote ? 'confirmed' : ''}`}
-              disabled={busy || voteLocked || !pendingVote}
-              onClick={handleConfirmVote}
-            >
-              {confirmedVote ? '🔒 Confirmado' : 'Confirmar'}
-            </button>
-          </div>
-
-          <div className="dock-hand">
-            {!me?.hand || me.hand.length === 0 ? (
-              <span className="muted">Sem cartas na mão</span>
-            ) : (
-              me.hand.map((card) => (
-                <button
-                  key={card.instanceId}
-                  type="button"
-                  className={`dock-card-pill cost-${card.cost}`}
-                  onClick={() => setSelectedHandCard(card)}
-                >
-                  <span className="dock-card-cost">{card.cost}</span>
-                  <span className="dock-card-name">{card.name}</span>
-                </button>
-              ))
-            )}
-          </div>
-
-          <div className="dock-status">
-            <span className={`status-chip ${me?.playedThisRound ? 'used' : 'ready'}`}>
-              {me?.playedThisRound ? 'Carta usada' : '1 carta livre'}
-            </span>
-          </div>
-        </footer>
       </main>
 
       {/* Painel Lateral Direito */}
@@ -496,7 +499,44 @@ export default function Room({ roomCode, onLeave }) {
         onOpenDeckSidebar={() => setDeckSidebarOpen(true)}
       />
 
-      {/* Modal para jogar carta da própria mão */}
+      {/* Seletor Rápido de Alvo ao arrastar cartas como Crash / Roubo! / Troca */}
+      {quickTargetCard && (
+        <div className="modal-backdrop" onClick={() => setQuickTargetCard(null)}>
+          <div className="quick-target-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="inspect-header">
+              <h3>Escolha o alvo de {quickTargetCard.name}</h3>
+              <button className="btn-ghost btn-sm" onClick={() => setQuickTargetCard(null)}>
+                ✕
+              </button>
+            </div>
+            <p className="muted">{quickTargetCard.effect}</p>
+            <div className="quick-target-list">
+              {state.players
+                .filter((p) => p.id !== me?.id)
+                .map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    className="quick-target-btn"
+                    disabled={busy}
+                    onClick={() => handleConfirmQuickTarget(p.id)}
+                  >
+                    <span
+                      className="tiny-avatar"
+                      style={{ backgroundColor: p.avatar?.bg || '#2563eb' }}
+                    >
+                      {getAvatarEmoji(p.avatar?.iconId)}
+                    </span>
+                    <strong>{p.name}</strong>
+                    <span className="muted">{p.marks}/{state.maxMarks}♥</span>
+                  </button>
+                ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal de Análise Detalhada ao clicar em uma carta da mão */}
       {selectedHandCard && (
         <div className="modal-backdrop" onClick={() => setSelectedHandCard(null)}>
           <div className="play-modal" onClick={(e) => e.stopPropagation()}>
@@ -536,7 +576,7 @@ export default function Room({ roomCode, onLeave }) {
         </div>
       )}
 
-      {/* Modal de Inspeção do Jogador (com botão Expulsar para o Dono) */}
+      {/* Modal de Inspeção do Jogador */}
       <PlayerInspectModal
         player={inspectedPlayer}
         maxMarks={state.maxMarks}

@@ -1,6 +1,88 @@
 import React, { useMemo } from 'react';
 import { getAvatarEmoji } from '../data/avatars.js';
 
+const MAX_DRAWN_OPPONENT_CARDS = 7;
+
+function OpponentCardFace({ card, revealed }) {
+  if (!revealed || !card) {
+    return (
+      <div className="opp-card-back">
+        <span className="opp-card-oval">TGA</span>
+      </div>
+    );
+  }
+
+  const baseUrl = import.meta.env.BASE_URL || './';
+  const src = `${baseUrl}assets/cards/${card.slug}.png`;
+
+  return (
+    <div className={`opp-card-front cost-${card.cost}`}>
+      <img
+        src={src}
+        alt={card.name}
+        draggable={false}
+        onError={(e) => {
+          e.currentTarget.style.display = 'none';
+        }}
+      />
+      <span className="opp-card-front-cost">{card.cost}</span>
+    </div>
+  );
+}
+
+function OpponentCardFan({ player, revealHands, tiltDeg }) {
+  const count = player.handCount || 0;
+  if (count === 0) {
+    return <div className="opp-empty-hand">0 cartas</div>;
+  }
+
+  const drawnCount = Math.min(count, MAX_DRAWN_OPPONENT_CARDS);
+  const extraCount = count - drawnCount;
+  const revealed = Boolean(revealHands && player.hand);
+  const cardsToDraw = revealed
+    ? player.hand.slice(0, drawnCount)
+    : Array.from({ length: drawnCount }, (_, i) => ({ instanceId: `h-${i}` }));
+
+  return (
+    <div
+      className="opp-fan-container"
+      style={{ '--fan-tilt': `${tiltDeg}deg` }}
+      title={
+        revealed
+          ? `${count} carta(s) reveladas — clique em ${player.name} para ampliar`
+          : `${count} carta(s) ocultas`
+      }
+    >
+      {/* Fileira principal de cartas sobrepostas */}
+      <div className="opp-fan-row">
+        {cardsToDraw.map((card, idx) => (
+          <div
+            key={card.instanceId}
+            className="opp-card-item"
+            style={{ zIndex: idx + 1 }}
+          >
+            <OpponentCardFace card={card} revealed={revealed} />
+          </div>
+        ))}
+        {extraCount > 0 && <span className="opp-card-extra">+{extraCount}</span>}
+      </div>
+
+      {/* Reflexo suave na superfície da mesa (estilo UNO) */}
+      <div className="opp-fan-reflection" aria-hidden="true">
+        {cardsToDraw.map((card, idx) => (
+          <div
+            key={`ref-${card.instanceId}`}
+            className="opp-card-item"
+            style={{ zIndex: idx + 1 }}
+          >
+            <OpponentCardFace card={card} revealed={revealed} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export default function PlayerCircle({
   players,
   myId,
@@ -22,10 +104,11 @@ export default function PlayerCircle({
   onStepRound,
   onToggleCategory
 }) {
-  const orderedPlayers = useMemo(() => {
-    const myIdx = players.findIndex((p) => p.id === myId);
-    if (myIdx === -1) return players;
-    return [...players.slice(myIdx), ...players.slice(0, myIdx)];
+  const { mePlayer, opponents } = useMemo(() => {
+    const meIdx = players.findIndex((p) => p.id === myId);
+    if (meIdx === -1) return { mePlayer: null, opponents: players };
+    const rotated = [...players.slice(meIdx + 1), ...players.slice(0, meIdx)];
+    return { mePlayer: players[meIdx], opponents: rotated };
   }, [players, myId]);
 
   const progressPct = Math.min(100, (round / maxRounds) * 100);
@@ -43,10 +126,74 @@ export default function PlayerCircle({
   const isImportant = roundCategory === 'important';
   const nextCategory = isImportant ? 'quick' : 'important';
 
+  // Calcula ângulos dos oponentes no arco superior/lateral (deixando a base livre para o leque da sua mão)
+  const getOpponentLayout = (index, total) => {
+    if (total === 1) {
+      return { angleDeg: -90, tiltDeg: 0, side: 'top' };
+    }
+    if (total === 2) {
+      const deg = index === 0 ? -145 : -35;
+      return { angleDeg: deg, tiltDeg: index === 0 ? -16 : 16, side: index === 0 ? 'left' : 'right' };
+    }
+    if (total === 3) {
+      // Disposição clássica igual à print do UNO: Esquerda, Topo, Direita
+      const presets = [
+        { angleDeg: -175, tiltDeg: -22, side: 'left' },
+        { angleDeg: -90, tiltDeg: 0, side: 'top' },
+        { angleDeg: -5, tiltDeg: 22, side: 'right' }
+      ];
+      return presets[index];
+    }
+
+    // 4+ oponentes distribuídos uniformemente de -188° (esq-baixo) até +8° (dir-baixo) passando pelo topo (-90°)
+    const startDeg = -188;
+    const endDeg = 8;
+    const angleDeg = startDeg + (index / (total - 1)) * (endDeg - startDeg);
+    const tiltDeg = Math.round(((angleDeg + 90) / 90) * 20);
+    const side = angleDeg < -120 ? 'left' : angleDeg > -60 ? 'right' : 'top';
+    return { angleDeg, tiltDeg, side };
+  };
+
+  const renderMarks = (player) => {
+    const renderPips = maxMarks <= 8;
+    return (
+      <div
+        className="pnode-marks"
+        title={`Marcas: ${player.marks}/${maxMarks} • Shots: ${player.shots}`}
+      >
+        {renderPips ? (
+          Array.from({ length: maxMarks }).map((_, idx) => (
+            <span
+              key={idx}
+              className={`mark-heart ${idx < player.marks ? 'filled' : 'empty'}`}
+            >
+              ♥
+            </span>
+          ))
+        ) : (
+          <span className="mark-compact">
+            ♥ {player.marks}/{maxMarks}
+          </span>
+        )}
+      </div>
+    );
+  };
+
   return (
     <div className="arena-circle-stage">
+      {/* Anéis luminosos da mesa */}
       <div className="arena-ring outer" />
       <div className="arena-ring inner" />
+
+      {/* Monte de compras em perspectiva no quadrante superior esquerdo */}
+      <div className="table-deck-pile" title={`${deckCount} carta(s) restantes no monte`}>
+        <div className="deck-stack-3d">
+          <div className="opp-card-back">
+            <span className="opp-card-oval">TGA</span>
+          </div>
+        </div>
+        <span className="deck-pile-count">{deckCount}</span>
+      </div>
 
       {/* Núcleo Central: Setas do Dono + Contador de Rodada + Categoria (‼️ / ⭕) */}
       <div className="round-core-wrapper">
@@ -134,17 +281,13 @@ export default function PlayerCircle({
         )}
       </div>
 
-      {/* Jogadores distribuídos em círculo */}
-      {orderedPlayers.map((player, index) => {
-        const total = orderedPlayers.length;
-        const angle = Math.PI / 2 + (index * 2 * Math.PI) / Math.max(1, total);
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-
-        const isMe = player.id === myId;
+      {/* Oponentes ao redor da mesa com leque de cartas + perfil compacto */}
+      {opponents.map((player, index) => {
+        const { angleDeg, tiltDeg, side } = getOpponentLayout(index, opponents.length);
+        const rad = (angleDeg * Math.PI) / 180;
+        const cos = Math.cos(rad);
+        const sin = Math.sin(rad);
         const isDanger = maxMarks > 1 && player.marks >= maxMarks - 1;
-        const cardsRevealedForPlayer = Boolean(player.hand && (revealHands || isMe));
-        const renderPips = maxMarks <= 8;
 
         return (
           <button
@@ -152,7 +295,7 @@ export default function PlayerCircle({
             type="button"
             className={[
               'player-node',
-              isMe ? 'is-me' : '',
+              `side-${side}`,
               isDanger ? 'is-danger' : '',
               player.playedThisRound ? 'has-played' : ''
             ].join(' ')}
@@ -162,68 +305,91 @@ export default function PlayerCircle({
             }}
             onClick={() => onSelectPlayer(player.id)}
           >
-            <span className="pnode-name">
-              {player.isOwner && <span className="crown-inline" title="Dono da Sala">👑</span>}
-              {player.name}
-            </span>
-
-            <div className="pnode-avatar-wrap">
-              {isDanger && <span className="danger-flame" aria-hidden="true" />}
-              <div
-                className="pnode-avatar"
-                style={{ backgroundColor: player.avatar?.bg || '#2563eb' }}
-              >
-                <span className="pnode-emoji">
-                  {getAvatarEmoji(player.avatar?.iconId)}
-                </span>
+            {/* Cartão de Perfil estilo UNO (faixa de nome + avatar + contador de cartas acoplado) */}
+            <div className="uno-profile-card">
+              <div className="uno-name-bar">
+                {player.isOwner && <span className="crown-inline">👑</span>}
+                <span className="truncate">{player.name}</span>
               </div>
-              <span className="pnode-side-badge" title="Acertos no bolão">
-                {player.correctPicks}
-              </span>
+
+              <div className="uno-avatar-row">
+                <div className="pnode-avatar-wrap">
+                  {isDanger && <span className="danger-flame" aria-hidden="true" />}
+                  <div
+                    className="pnode-avatar square"
+                    style={{ backgroundColor: player.avatar?.bg || '#2563eb' }}
+                  >
+                    <span className="pnode-emoji">
+                      {getAvatarEmoji(player.avatar?.iconId)}
+                    </span>
+                  </div>
+                  <span className="pnode-side-badge" title="Acertos no bolão">
+                    {player.correctPicks}
+                  </span>
+                </div>
+
+                {/* Contador de cartas acoplado à direita do avatar (igual à print) */}
+                <div className="uno-card-counter" title={`${player.handCount} carta(s) na mão`}>
+                  <span className="uno-counter-icon" aria-hidden="true" />
+                  <strong>{player.handCount}</strong>
+                </div>
+              </div>
+
+              {renderMarks(player)}
             </div>
 
-            <div
-              className="pnode-marks"
-              title={`Marcas: ${player.marks}/${maxMarks} • Shots: ${player.shots}`}
-            >
-              {renderPips ? (
-                Array.from({ length: maxMarks }).map((_, idx) => (
-                  <span
-                    key={idx}
-                    className={`mark-heart ${idx < player.marks ? 'filled' : 'empty'}`}
-                  >
-                    ♥
-                  </span>
-                ))
-              ) : (
-                <span className="mark-compact">
-                  ♥ {player.marks}/{maxMarks}
-                </span>
-              )}
-            </div>
-
-            <div className="pnode-cards" title={`${player.handCount} carta(s) na mão`}>
-              {player.handCount === 0 ? (
-                <span className="pnode-no-cards">0 cartas</span>
-              ) : cardsRevealedForPlayer ? (
-                player.hand.map((card) => (
-                  <span
-                    key={card.instanceId}
-                    className={`mini-card-chip revealed cost-${card.cost}`}
-                    title={`${card.name} (clique no jogador para ampliar)`}
-                  >
-                    {card.cost}
-                  </span>
-                ))
-              ) : (
-                Array.from({ length: player.handCount }).map((_, idx) => (
-                  <span key={idx} className="mini-card-chip hidden" aria-label="Carta oculta" />
-                ))
-              )}
-            </div>
+            {/* Leque de cartas seguradas pelo oponente com reflexo */}
+            <OpponentCardFan
+              player={player}
+              revealHands={revealHands}
+              tiltDeg={tiltDeg}
+            />
           </button>
         );
       })}
+
+      {/* Perfil do Jogador Local ancorado no canto inferior esquerdo (como UNOLover na print) */}
+      {mePlayer && (
+        <button
+          type="button"
+          className={`me-corner-card ${
+            maxMarks > 1 && mePlayer.marks >= maxMarks - 1 ? 'is-danger' : ''
+          }`}
+          onClick={() => onSelectPlayer(mePlayer.id)}
+          title="Clique para ver detalhes do seu perfil"
+        >
+          <div className="uno-name-bar is-me">
+            {mePlayer.isOwner && <span className="crown-inline">👑</span>}
+            <span className="truncate">{mePlayer.name}</span>
+          </div>
+
+          <div className="uno-avatar-row">
+            <div className="pnode-avatar-wrap">
+              {maxMarks > 1 && mePlayer.marks >= maxMarks - 1 && (
+                <span className="danger-flame" aria-hidden="true" />
+              )}
+              <div
+                className="pnode-avatar square"
+                style={{ backgroundColor: mePlayer.avatar?.bg || '#2563eb' }}
+              >
+                <span className="pnode-emoji">
+                  {getAvatarEmoji(mePlayer.avatar?.iconId)}
+                </span>
+              </div>
+              <span className="pnode-side-badge" title="Acertos no bolão">
+                {mePlayer.correctPicks}
+              </span>
+            </div>
+
+            <div className="uno-card-counter" title={`${mePlayer.handCount} carta(s) na sua mão`}>
+              <span className="uno-counter-icon" aria-hidden="true" />
+              <strong>{mePlayer.handCount}</strong>
+            </div>
+          </div>
+
+          {renderMarks(mePlayer)}
+        </button>
+      )}
     </div>
   );
 }

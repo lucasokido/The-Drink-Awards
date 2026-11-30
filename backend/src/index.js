@@ -37,7 +37,8 @@ app.use((err, req, res, _next) => {
   });
 
   res.status(status).json({
-    error: err.message || 'Erro interno do servidor.'
+    error: err.message || 'Erro interno do servidor.',
+    code: err.code || null
   });
 });
 

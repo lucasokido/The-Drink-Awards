@@ -12,7 +12,6 @@ export function subscribeColdStart(listener) {
   return () => coldStartListeners.delete(listener);
 }
 
-// Usa sessionStorage para permitir testar 2+ jogadores em abas diferentes do mesmo navegador
 export function saveSession(roomCode, session) {
   sessionStorage.setItem(`tga_session_${roomCode.toUpperCase()}`, JSON.stringify(session));
 }
@@ -58,6 +57,7 @@ async function request(path, { method = 'GET', body, session, silentColdStart = 
     if (!response.ok) {
       const error = new Error(data.error || `Erro HTTP ${response.status}`);
       error.status = response.status;
+      error.code = data.code || null;
       throw error;
     }
     return data;
@@ -95,6 +95,24 @@ export const api = {
       keepalive: true
     }).catch(() => null),
 
+  // Chamado ao fechar aba/navegador (keepalive garante envio mesmo após fechamento)
+  notifyWindowClosed: (code, session) => {
+    if (!session?.playerId || !session?.playerToken) return;
+    fetch(`${API_BASE}/api/rooms/${encodeURIComponent(code)}/disconnect`, {
+      method: 'POST',
+      keepalive: true,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-player-id': session.playerId,
+        'x-player-token': session.playerToken
+      },
+      body: JSON.stringify({
+        playerId: session.playerId,
+        playerToken: session.playerToken
+      })
+    }).catch(() => {});
+  },
+
   getState: (code, session, version = 0) =>
     request(`/api/rooms/${encodeURIComponent(code)}/state?version=${version}`, {
       session,
@@ -127,6 +145,12 @@ export const api = {
       method: 'PATCH',
       session,
       body: settings
+    }),
+
+  ownerKickPlayer: (code, session, targetPlayerId) =>
+    request(`/api/rooms/${encodeURIComponent(code)}/owner/players/${targetPlayerId}`, {
+      method: 'DELETE',
+      session
     }),
 
   ownerSetPlayerMarks: (code, session, targetPlayerId, payload) =>

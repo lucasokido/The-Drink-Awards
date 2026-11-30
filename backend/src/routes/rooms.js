@@ -3,11 +3,13 @@ import {
   createRoom,
   joinRoom,
   leaveRoom,
+  markPlayerDisconnected,
   getRoomOrThrow,
   authenticatePlayer,
   assertOwner,
   playCard,
   recordRoundOutcome,
+  ownerKickPlayer,
   ownerSetRound,
   ownerUpdateSettings,
   ownerSetPlayerMarks,
@@ -19,12 +21,18 @@ import {
 
 const router = express.Router();
 
+function extractCredentials(req) {
+  return {
+    playerId: req.header('x-player-id') || req.body?.playerId,
+    playerToken: req.header('x-player-token') || req.body?.playerToken
+  };
+}
+
 function withRoomAuth(req, res, next) {
   try {
     const room = getRoomOrThrow(req.params.code);
-    const playerId = req.header('x-player-id');
-    const playerToken = req.header('x-player-token');
-    const player = authenticatePlayer(room, playerId, playerToken);
+    const { playerId, playerToken } = extractCredentials(req);
+    const player = authenticatePlayer(room, playerId, playerToken, { touchPresence: true });
     req.room = room;
     req.player = player;
     next();
@@ -68,7 +76,7 @@ router.post('/:code/join', (req, res, next) => {
   }
 });
 
-// Saída explícita do jogador (remove da sala e fecha sala se ficar vazia)
+// Saída explícita (botão ✕)
 router.post('/:code/leave', withRoomAuth, (req, res, next) => {
   try {
     const result = leaveRoom(req.room, req.player);
@@ -76,6 +84,19 @@ router.post('/:code/leave', withRoomAuth, (req, res, next) => {
   } catch (err) {
     next(err);
   }
+});
+
+// Soft disconnect ao fechar aba/janela (permite sobreviver a F5 por 4s antes de remover)
+router.post('/:code/disconnect', (req, res) => {
+  try {
+    const room = getRoomOrThrow(req.params.code);
+    const { playerId, playerToken } = extractCredentials(req);
+    const player = authenticatePlayer(room, playerId, playerToken, { touchPresence: false });
+    markPlayerDisconnected(room, player);
+  } catch {
+    // Silencioso no fechamento da aba
+  }
+  res.json({ ok: true });
 });
 
 router.get('/:code/state', withRoomAuth, (req, res) => {
@@ -124,21 +145,29 @@ router.patch('/:code/owner/round', withRoomAuth, withOwnerAuth, (req, res, next)
   }
 });
 
-// Rota unificada para limite de marcas, cartas padrão por mão e toggle de ciclo automático
 router.patch('/:code/owner/settings', withRoomAuth, withOwnerAuth, (req, res, next) => {
   try {
-    const { maxMarks, defaultHandSize, autoResolveCycle } = req.body || {};
-    ownerUpdateSettings(req.room, { maxMarks, defaultHandSize, autoResolveCycle });
+    const { maxMarks, defaultHandSize, autoResolveCycle, roundCategory } = req.body || {};
+    ownerUpdateSettings(req.room, { maxMarks, defaultHandSize, autoResolveCycle, roundCategory });
     res.json({ state: serializeRoomForPlayer(req.room, req.player.id) });
   } catch (err) {
     next(err);
   }
 });
 
-// Mantida por compatibilidade retroativa
 router.patch('/:code/owner/max-marks', withRoomAuth, withOwnerAuth, (req, res, next) => {
   try {
     ownerUpdateSettings(req.room, { maxMarks: req.body?.maxMarks });
+    res.json({ state: serializeRoomForPlayer(req.room, req.player.id) });
+  } catch (err) {
+    next(err);
+  }
+});
+
+// Expulsar jogador
+router.delete('/:code/owner/players/:playerId', withRoomAuth, withOwnerAuth, (req, res, next) => {
+  try {
+    ownerKickPlayer(req.room, req.player, req.params.playerId);
     res.json({ state: serializeRoomForPlayer(req.room, req.player.id) });
   } catch (err) {
     next(err);

@@ -11,11 +11,18 @@ export default function PlayerInspectModal({
   busy,
   onClose,
   onOwnerMarks,
-  onOwnerStats
+  onOwnerStats,
+  onOwnerKick
 }) {
   if (!player) return null;
 
   const canInspectCards = Boolean(player.hand && (revealHands || isMe));
+
+  const handleKick = () => {
+    if (window.confirm(`Expulsar ${player.name} da sala? As cartas dele voltarão ao monte.`)) {
+      onOwnerKick?.(player.id);
+    }
+  };
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -41,7 +48,7 @@ export default function PlayerInspectModal({
               </p>
             </div>
           </div>
-          <button className="btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose}>✕</button>
         </div>
 
         {/* Cartas do jogador */}
@@ -82,6 +89,7 @@ export default function PlayerInspectModal({
             <h4>Ajustes do Dono ({player.name})</h4>
             <div className="inspect-owner-actions">
               <button
+                type="button"
                 className="btn-secondary btn-sm"
                 disabled={busy}
                 onClick={() => onOwnerMarks(player.id, { delta: -1 })}
@@ -89,6 +97,7 @@ export default function PlayerInspectModal({
                 −1 Marca
               </button>
               <button
+                type="button"
                 className="btn-warn btn-sm"
                 disabled={busy}
                 onClick={() => onOwnerMarks(player.id, { delta: 1 })}
@@ -96,6 +105,7 @@ export default function PlayerInspectModal({
                 +1 Marca
               </button>
               <button
+                type="button"
                 className="btn-secondary btn-sm"
                 disabled={busy}
                 onClick={() => onOwnerMarks(player.id, { value: 0 })}
@@ -103,6 +113,7 @@ export default function PlayerInspectModal({
                 Zerar Marcas
               </button>
               <button
+                type="button"
                 className="btn-ok btn-sm"
                 disabled={busy}
                 onClick={() => onOwnerStats(player.id, { correctDelta: 1 })}
@@ -110,6 +121,7 @@ export default function PlayerInspectModal({
                 +1 Acerto Bolão
               </button>
               <button
+                type="button"
                 className="btn-danger btn-sm"
                 disabled={busy}
                 onClick={() => onOwnerStats(player.id, { shotsDelta: 1 })}
@@ -117,6 +129,19 @@ export default function PlayerInspectModal({
                 +1 Shot
               </button>
             </div>
+
+            {!isMe && (
+              <div className="inspect-danger-zone">
+                <button
+                  type="button"
+                  className="btn-kick full-width"
+                  disabled={busy}
+                  onClick={handleKick}
+                >
+                  🚫 Expulsar {player.name} da Sala
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

@@ -12,13 +12,15 @@ export default function PlayerCircle({
   cycle,
   maxCycles,
   isCycleEndRound,
+  roundCategory = 'important',
   autoResolveCycle,
   maxMarks,
   deckCount,
   discardCount,
   revealHands,
   onSelectPlayer,
-  onStepRound
+  onStepRound,
+  onToggleCategory
 }) {
   const orderedPlayers = useMemo(() => {
     const myIdx = players.findIndex((p) => p.id === myId);
@@ -38,69 +40,97 @@ export default function PlayerCircle({
     status !== 'finished' &&
     (round < maxRounds || (round === maxRounds && autoResolveCycle));
 
+  const isImportant = roundCategory !== 'quick';
+  const nextCategory = isImportant ? 'quick' : 'important';
+
   return (
     <div className="arena-circle-stage">
       <div className="arena-ring outer" />
       <div className="arena-ring inner" />
 
-      {/* Núcleo Central com Contagem de Rodadas + Controles ⬅️ ➡️ exclusivos do Dono */}
-      <div className="round-core-hub">
-        {isOwner && (
-          <button
-            type="button"
-            className="round-arrow-btn prev"
-            disabled={!canGoPrev}
-            onClick={() => onStepRound(round - 1)}
-            title="Voltar rodada"
-            aria-label="Voltar rodada"
-          >
-            ⬅
-          </button>
-        )}
+      {/* Núcleo Central: Setas do Dono + Contador de Rodada + Categoria (‼️ / ⭕) */}
+      <div className="round-core-wrapper">
+        <div className="round-core-hub">
+          {isOwner && (
+            <button
+              type="button"
+              className="round-arrow-btn prev"
+              disabled={!canGoPrev}
+              onClick={() => onStepRound(round - 1)}
+              title="Voltar rodada"
+              aria-label="Voltar rodada"
+            >
+              ⬅
+            </button>
+          )}
 
-        <div className={`round-core ${isCycleEndRound ? 'cycle-alert' : ''}`}>
-          <svg className="round-progress-svg" viewBox="0 0 128 128">
-            <circle className="ring-track" cx="64" cy="64" r={circleRadius} />
-            <circle
-              className="ring-fill"
-              cx="64"
-              cy="64"
-              r={circleRadius}
-              strokeDasharray={circumference}
-              strokeDashoffset={dashOffset}
-            />
-          </svg>
-          <div className="round-core-content">
-            <span className="round-kicker">RODADA</span>
-            <strong className="round-number">
-              {round}
-              <small>/{maxRounds}</small>
-            </strong>
-            <span className="cycle-tag">
-              CICLO {cycle}/{maxCycles}
-            </span>
-            <div className="core-deck-pills">
-              <span title="Cartas no monte">🂠 {deckCount}</span>
-              <span title="Descarte">♻ {discardCount}</span>
+          <div className={`round-core ${isCycleEndRound ? 'cycle-alert' : ''}`}>
+            <svg className="round-progress-svg" viewBox="0 0 128 128">
+              <circle className="ring-track" cx="64" cy="64" r={circleRadius} />
+              <circle
+                className="ring-fill"
+                cx="64"
+                cy="64"
+                r={circleRadius}
+                strokeDasharray={circumference}
+                strokeDashoffset={dashOffset}
+              />
+            </svg>
+            <div className="round-core-content">
+              <span className="round-kicker">RODADA</span>
+              <strong className="round-number">
+                {round}
+                <small>/{maxRounds}</small>
+              </strong>
+              <span className="cycle-tag">
+                CICLO {cycle}/{maxCycles}
+              </span>
+              <div className="core-deck-pills">
+                <span title="Cartas no monte">🂠 {deckCount}</span>
+                <span title="Descarte">♻ {discardCount}</span>
+              </div>
             </div>
           </div>
+
+          {isOwner && (
+            <button
+              type="button"
+              className="round-arrow-btn next"
+              disabled={!canGoNext}
+              onClick={() => onStepRound(round + 1)}
+              title={
+                round === maxRounds && autoResolveCycle
+                  ? 'Resolver Ciclo 6 e encerrar partida'
+                  : 'Avançar rodada'
+              }
+              aria-label="Avançar rodada"
+            >
+              ➡
+            </button>
+          )}
         </div>
 
-        {isOwner && (
+        {/* Badge / Toggle da Categoria da Rodada (‼️ Importante ou ⭕ Rápida) */}
+        {isOwner ? (
           <button
             type="button"
-            className="round-arrow-btn next"
-            disabled={!canGoNext}
-            onClick={() => onStepRound(round + 1)}
-            title={
-              round === maxRounds && autoResolveCycle
-                ? 'Resolver Ciclo 6 e encerrar partida'
-                : 'Avançar rodada'
-            }
-            aria-label="Avançar rodada"
+            className={`round-cat-pill owner-clickable ${isImportant ? 'important' : 'quick'}`}
+            disabled={busy || status === 'finished'}
+            onClick={() => onToggleCategory?.(nextCategory)}
+            title="Clique para alternar entre Categoria Importante (‼️ = 1 shot) e Rápida (⭕ = +1 marca)"
           >
-            ➡
+            <span className="cat-icon">{isImportant ? '‼️' : '⭕'}</span>
+            <span>{isImportant ? 'Importante' : 'Rápida'}</span>
+            <small>⇄</small>
           </button>
+        ) : (
+          <div
+            className={`round-cat-pill ${isImportant ? 'important' : 'quick'}`}
+            title={isImportant ? 'Erro nesta rodada = 1 shot' : 'Erro nesta rodada = +1 marca'}
+          >
+            <span className="cat-icon">{isImportant ? '‼️' : '⭕'}</span>
+            <span>{isImportant ? 'Importante' : 'Rápida'}</span>
+          </div>
         )}
       </div>
 

@@ -31,7 +31,6 @@ export default function Room({ roomCode, onLeave }) {
   const [selectedTarget, setSelectedTarget] = useState('');
   const [copiedCode, setCopiedCode] = useState(false);
 
-  // Filas independentes de Popups (cartas usadas + shots a beber)
   const [cardPopupQueue, setCardPopupQueue] = useState([]);
   const [shotPopupQueue, setShotPopupQueue] = useState([]);
 
@@ -48,7 +47,6 @@ export default function Room({ roomCode, onLeave }) {
     const plays = nextState.recentPlays || [];
     const shots = nextState.myShotAlerts || [];
 
-    // Na primeira carga da sala, marca histórico existente como visto para não disparar popups antigos
     if (!hasHydratedRef.current) {
       hasHydratedRef.current = true;
       plays.forEach((p) => seenPlayIdsRef.current.add(p.playId));
@@ -56,20 +54,32 @@ export default function Room({ roomCode, onLeave }) {
       return;
     }
 
-    // Enfileira qualquer nova carta jogada
     const newPlays = plays.filter((p) => !seenPlayIdsRef.current.has(p.playId));
     if (newPlays.length > 0) {
       newPlays.forEach((p) => seenPlayIdsRef.current.add(p.playId));
       setCardPopupQueue((prev) => [...prev, ...newPlays]);
     }
 
-    // Enfileira qualquer novo shot obrigatório para este participante
     const newShots = shots.filter((s) => !seenShotIdsRef.current.has(s.alertId));
     if (newShots.length > 0) {
       newShots.forEach((s) => seenShotIdsRef.current.add(s.alertId));
       setShotPopupQueue((prev) => [...prev, ...newShots]);
     }
   }, []);
+
+  // Notifica o backend ao fechar a aba/janela (soft disconnect de 4s)
+  useEffect(() => {
+    if (!session) return undefined;
+
+    const handlePageHide = () => {
+      api.notifyWindowClosed(roomCode, session);
+    };
+
+    window.addEventListener('pagehide', handlePageHide);
+    return () => {
+      window.removeEventListener('pagehide', handlePageHide);
+    };
+  }, [roomCode, session]);
 
   // Short Polling contínuo
   useEffect(() => {
@@ -87,9 +97,10 @@ export default function Room({ roomCode, onLeave }) {
         setError('');
       } catch (err) {
         if (!active) return;
-        if (err.status === 401 || err.status === 404) {
+        if (err.code === 'KICKED' || err.status === 401 || err.status === 404) {
           clearSession(roomCode);
           setSession(null);
+          setState(null);
         }
         setError(err.message);
       } finally {
@@ -121,7 +132,6 @@ export default function Room({ roomCode, onLeave }) {
     }
   };
 
-  // Saída limpa: avisa o backend, limpa sessão da aba e volta para o início
   const handleExitRoom = async () => {
     if (session) {
       await api.leaveRoom(roomCode, session);
@@ -213,6 +223,7 @@ export default function Room({ roomCode, onLeave }) {
     ? state.players.find((p) => p.id === inspectedPlayerId)
     : null;
 
+  const isImportantRound = state.roundCategory !== 'quick';
   const currentCardPopup = cardPopupQueue[0] || null;
   const currentShotPopup = shotPopupQueue[0] || null;
 
@@ -230,6 +241,15 @@ export default function Room({ roomCode, onLeave }) {
     if (ok) {
       setSelectedHandCard(null);
       setSelectedTarget('');
+    }
+  };
+
+  const handleKickPlayer = async (targetPlayerId) => {
+    const ok = await runAction(() =>
+      api.ownerKickPlayer(roomCode, session, targetPlayerId)
+    );
+    if (ok) {
+      setInspectedPlayerId(null);
     }
   };
 
@@ -318,6 +338,7 @@ export default function Room({ roomCode, onLeave }) {
             cycle={state.cycle}
             maxCycles={state.maxCycles}
             isCycleEndRound={state.isCycleEndRound}
+            roundCategory={state.roundCategory}
             autoResolveCycle={state.autoResolveCycle}
             maxMarks={state.maxMarks}
             deckCount={state.deckCount}
@@ -326,6 +347,9 @@ export default function Room({ roomCode, onLeave }) {
             onSelectPlayer={(id) => setInspectedPlayerId(id)}
             onStepRound={(nextRound) =>
               runAction(() => api.ownerSetRound(roomCode, session, nextRound))
+            }
+            onToggleCategory={(nextCat) =>
+              runAction(() => api.ownerUpdateSettings(roomCode, session, { roundCategory: nextCat }))
             }
           />
         </div>
@@ -360,29 +384,30 @@ export default function Room({ roomCode, onLeave }) {
           </div>
         )}
 
-        {/* Doca Inferior */}
+        {/* Doca Inferior: 2 botões simples de bolão (Acertei verde / Errei vermelho) + Sua Mão */}
         <footer className="wb-bottom-dock">
           <div className="dock-outcomes">
             <button
-              className="dock-action ok"
+              type="button"
+              className="dock-vote-btn vote-hit"
               disabled={busy || state.status === 'finished'}
               onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'correct'))}
+              title="Acertei a categoria (+1 ponto no bolão)"
             >
-              ✓ Bolão
+              ✓ Acertei
             </button>
             <button
-              className="dock-action warn"
+              type="button"
+              className="dock-vote-btn vote-miss"
               disabled={busy || state.status === 'finished'}
-              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'quick_miss'))}
+              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'miss'))}
+              title={
+                isImportantRound
+                  ? 'Errei Categoria Importante (‼️ = 1 shot imediato)'
+                  : 'Errei Categoria Rápida (⭕ = +1 marca)'
+              }
             >
-              +1♥ Rápida
-            </button>
-            <button
-              className="dock-action danger"
-              disabled={busy || state.status === 'finished'}
-              onClick={() => runAction(() => api.recordOutcome(roomCode, session, 'important_miss'))}
-            >
-              🥃 Importante
+              ✕ Errei <span className="vote-cat-tag">{isImportantRound ? '‼️' : '⭕'}</span>
             </button>
           </div>
 
@@ -470,7 +495,7 @@ export default function Room({ roomCode, onLeave }) {
         </div>
       )}
 
-      {/* Modal de Inspeção do Jogador */}
+      {/* Modal de Inspeção do Jogador (com botão Expulsar para o Dono) */}
       <PlayerInspectModal
         player={inspectedPlayer}
         maxMarks={state.maxMarks}
@@ -485,9 +510,10 @@ export default function Room({ roomCode, onLeave }) {
         onOwnerStats={(pid, payload) =>
           runAction(() => api.ownerSetPlayerStats(roomCode, session, pid, payload))
         }
+        onOwnerKick={handleKickPlayer}
       />
 
-      {/* Popup Global de Carta Jogada (fila) */}
+      {/* Popup Global de Carta Jogada */}
       {currentCardPopup && (
         <PlayedCardPopup
           key={currentCardPopup.playId}
@@ -496,7 +522,7 @@ export default function Room({ roomCode, onLeave }) {
         />
       )}
 
-      {/* Popup de Shots Obrigatórios (aparece acima quando não houver carta sendo arrastada, ou logo após) */}
+      {/* Popup de Shots Obrigatórios */}
       {!currentCardPopup && currentShotPopup && (
         <ShotPopup
           key={currentShotPopup.alertId}
@@ -505,7 +531,7 @@ export default function Room({ roomCode, onLeave }) {
         />
       )}
 
-      {/* Catálogo Amplo do Baralho (3+ colunas, apenas Dono) */}
+      {/* Catálogo Amplo do Baralho (Apenas Dono) */}
       {isOwner && (
         <DeckConfigSidebar
           isOpen={deckSidebarOpen}

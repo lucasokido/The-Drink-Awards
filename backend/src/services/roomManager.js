@@ -9,6 +9,11 @@ const MAX_RECENT_PLAYS = 12;
 const MAX_SHOT_ALERTS = 12;
 const ROOM_TTL_MS = 1000 * 60 * 60 * 6;
 
+// Detecção automática de jogadores que fecharam a aba ou ficaram offline
+const SOFT_DISCONNECT_GRACE_MS = 4000; // 4s (permite F5 sem sair da sala)
+const INACTIVITY_TIMEOUT_MS = 20000;   // 20s sem polling -> remove automaticamente
+const PRESENCE_SWEEP_MS = 2500;
+
 const rooms = new Map();
 
 function randomId(bytes = 6) {
@@ -81,7 +86,7 @@ function pushShotAlert(room, player, { shots, reason, title, subtitle, leftoverC
   const alert = {
     alertId: randomId(6),
     shots,
-    reason, // 'overflow' | 'cycle_end' | 'important_miss' | 'card_effect' | 'owner'
+    reason,
     title,
     subtitle,
     leftoverCards,
@@ -164,6 +169,68 @@ function getPlayerOrThrow(room, playerId) {
   return player;
 }
 
+function removePlayerFromRoom(room, playerId, { reason = 'leave', eventMessage = null } = {}) {
+  const idx = room.players.findIndex((p) => p.id === playerId);
+  if (idx === -1) return { removed: null, closed: false };
+
+  const [removed] = room.players.splice(idx, 1);
+
+  // Devolve as cartas da mão ao monte e embaralha
+  if (removed.hand.length > 0) {
+    room.deck.push(...removed.hand);
+    room.deck = shuffleArray(room.deck);
+  }
+
+  // Se ninguém restou, encerra a sala automaticamente
+  if (room.players.length === 0) {
+    rooms.delete(room.code);
+    serverLog({
+      tag: 'CLOSE',
+      source: 'roomManager.js:removePlayerFromRoom',
+      room,
+      player: removed,
+      action: `Último jogador saiu (${reason}) — sala encerrada e removida da memória`
+    });
+    return { removed, closed: true };
+  }
+
+  const defaultMsg =
+    reason === 'kick'
+      ? `${removed.name} foi expulso da sala pelo Dono.`
+      : reason === 'inactivity'
+        ? `${removed.name} desconectou-se e saiu automaticamente da sala.`
+        : `${removed.name} saiu da sala.`;
+
+  addEvent(room, reason === 'kick' ? 'owner' : 'join', eventMessage || defaultMsg);
+
+  // Transfere posse se o Dono saiu/desconectou
+  if (room.ownerId === removed.id) {
+    const newOwner = room.players[0];
+    room.ownerId = newOwner.id;
+    addEvent(room, 'owner', `${newOwner.name} agora é o Dono da Sala.`);
+    serverLog({
+      tag: 'OWNER',
+      source: 'roomManager.js:removePlayerFromRoom',
+      room,
+      player: newOwner,
+      action: 'Posse da sala transferida após saída do dono anterior',
+      details: { previousOwner: removed.name, reason }
+    });
+  }
+
+  touchRoom(room);
+  serverLog({
+    tag: 'LEAVE',
+    source: 'roomManager.js:removePlayerFromRoom',
+    room,
+    player: removed,
+    action: `Jogador removido da sala (${reason})`,
+    details: { returnedCards: removed.hand.length, remainingPlayers: room.players.length }
+  });
+
+  return { removed, closed: false };
+}
+
 function resolveCycleInternal(room, { finishedCycle, targetRound, finishMatch = false, triggerLabel = 'Dono' }) {
   const penalties = [];
 
@@ -202,6 +269,7 @@ function resolveCycleInternal(room, { finishedCycle, targetRound, finishMatch = 
     }
     room.round = targetRound;
     room.cycle = getCycleFromRound(targetRound);
+    room.roundCategory = 'important'; // Sempre reseta para Importante (‼️)
     room.revealHands = false;
     addEvent(
       room,
@@ -230,13 +298,26 @@ export function getRoomOrThrow(code) {
   return room;
 }
 
-export function authenticatePlayer(room, playerId, playerToken) {
+export function authenticatePlayer(room, playerId, playerToken, { touchPresence = true } = {}) {
+  if (playerId && room.kickedPlayers.has(playerId)) {
+    const err = new Error('Você foi expulso da sala pelo Dono.');
+    err.status = 403;
+    err.code = 'KICKED';
+    throw err;
+  }
+
   const player = room.players.find((p) => p.id === playerId && p.token === playerToken);
   if (!player) {
-    const err = new Error('Sessão inválida para esta sala.');
+    const err = new Error('Sessão inválida ou desconectada desta sala.');
     err.status = 401;
     throw err;
   }
+
+  if (touchPresence) {
+    player.lastSeenAt = Date.now();
+    player.disconnectedAt = null;
+  }
+
   return player;
 }
 
@@ -254,6 +335,7 @@ export function createRoom(ownerName, avatar = null) {
   const ownerId = randomId(6);
   const ownerToken = randomId(12);
   const deckConfig = getDefaultDeckConfig();
+  const now = Date.now();
 
   const owner = {
     id: ownerId,
@@ -266,7 +348,9 @@ export function createRoom(ownerName, avatar = null) {
     hand: [],
     shotAlerts: [],
     playedThisRound: false,
-    joinedAt: Date.now()
+    joinedAt: now,
+    lastSeenAt: now,
+    disconnectedAt: null
   };
 
   const room = {
@@ -275,19 +359,21 @@ export function createRoom(ownerName, avatar = null) {
     status: 'playing',
     round: 1,
     cycle: 1,
+    roundCategory: 'important', // 'important' (‼️) | 'quick' (⭕)
     maxMarks: 5,
-    defaultHandSize: 2,      // Padrão configurável pelo Dono
-    autoResolveCycle: true,  // Padrão ativado conforme solicitado
+    defaultHandSize: 2,
+    autoResolveCycle: true,
     revealHands: false,
-    recentPlays: [],         // Fila de cartas jogadas para popups sincronizados
+    recentPlays: [],
+    kickedPlayers: new Map(),
     deckConfig,
     deck: buildDeckFromConfig(deckConfig),
     discard: [],
     players: [owner],
     events: [],
     version: 1,
-    createdAt: Date.now(),
-    updatedAt: Date.now()
+    createdAt: now,
+    updatedAt: now
   };
 
   dealCardsToPlayer(room, owner, room.defaultHandSize);
@@ -300,7 +386,7 @@ export function createRoom(ownerName, avatar = null) {
     room,
     player: owner,
     action: 'Nova sala criada',
-    details: { deckCount: room.deck.length, defaultHandSize: room.defaultHandSize, autoResolveCycle: room.autoResolveCycle }
+    details: { deckCount: room.deck.length, defaultHandSize: room.defaultHandSize, roundCategory: room.roundCategory }
   });
 
   return {
@@ -316,6 +402,7 @@ export function joinRoom(code, playerName, avatar = null) {
 
   const playerId = randomId(6);
   const playerToken = randomId(12);
+  const now = Date.now();
 
   const player = {
     id: playerId,
@@ -328,7 +415,9 @@ export function joinRoom(code, playerName, avatar = null) {
     hand: [],
     shotAlerts: [],
     playedThisRound: false,
-    joinedAt: Date.now()
+    joinedAt: now,
+    lastSeenAt: now,
+    disconnectedAt: null
   };
 
   if (room.status !== 'finished') {
@@ -355,58 +444,18 @@ export function joinRoom(code, playerName, avatar = null) {
 }
 
 export function leaveRoom(room, player) {
-  const idx = room.players.findIndex((p) => p.id === player.id);
-  if (idx === -1) return { closed: false };
+  return removePlayerFromRoom(room, player.id, { reason: 'leave' });
+}
 
-  const [removed] = room.players.splice(idx, 1);
-
-  // Devolve as cartas do jogador ao monte e embaralha
-  if (removed.hand.length > 0) {
-    room.deck.push(...removed.hand);
-    room.deck = shuffleArray(room.deck);
-  }
-
-  // Se ninguém restou, fecha a sala automaticamente
-  if (room.players.length === 0) {
-    rooms.delete(room.code);
-    serverLog({
-      tag: 'CLOSE',
-      source: 'roomManager.js:leaveRoom',
-      room,
-      player: removed,
-      action: 'Último jogador saiu — sala encerrada e removida da memória'
-    });
-    return { closed: true };
-  }
-
-  addEvent(room, 'join', `${removed.name} saiu da sala.`);
-
-  // Transfere o cargo de Dono se quem saiu era o Dono
-  if (room.ownerId === removed.id) {
-    const newOwner = room.players[0];
-    room.ownerId = newOwner.id;
-    addEvent(room, 'owner', `${newOwner.name} agora é o Dono da Sala.`);
-    serverLog({
-      tag: 'OWNER',
-      source: 'roomManager.js:leaveRoom',
-      room,
-      player: newOwner,
-      action: 'Posse da sala transferida após saída do dono anterior',
-      details: { previousOwner: removed.name }
-    });
-  }
-
-  touchRoom(room);
+export function markPlayerDisconnected(room, player) {
+  player.disconnectedAt = Date.now();
   serverLog({
     tag: 'LEAVE',
-    source: 'roomManager.js:leaveRoom',
+    source: 'roomManager.js:markPlayerDisconnected',
     room,
-    player: removed,
-    action: 'Jogador removido da sala',
-    details: { returnedCards: removed.hand.length, remainingPlayers: room.players.length }
+    player,
+    action: `Janela fechada detectada (remoção automática em ${SOFT_DISCONNECT_GRACE_MS / 1000}s se não reconectar)`
   });
-
-  return { closed: false };
 }
 
 export function playCard(room, player, instanceId, targetPlayerId = null) {
@@ -432,10 +481,8 @@ export function playCard(room, player, instanceId, targetPlayerId = null) {
   const cardDef = CARDS_BY_ID[playedInstance.cardId];
   const target = targetPlayerId ? room.players.find((p) => p.id === targetPlayerId) : null;
 
-  // Passo 1 e 2: anuncia e paga custo em marcas
   const exploded = applyMarksWithOverflow(room, player, cardDef.cost, { applyOverflow: true });
 
-  // Passo 3: efeitos automáticos diretos
   let effectNote = '';
   if (cardDef.id === 'aplauso' && player.marks > 0) {
     player.marks = Math.max(0, player.marks - 1);
@@ -481,7 +528,6 @@ export function playCard(room, player, instanceId, targetPlayerId = null) {
     effectNote = ` (alvo: ${target.name}).`;
   }
 
-  // Passo 4: carta vai para o descarte + entra na fila de popups globais
   room.discard.push(playedInstance);
   player.playedThisRound = true;
 
@@ -537,27 +583,33 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
     throw err;
   }
 
-  if (outcomeType === 'correct') {
+  // 'miss' resolve automaticamente de acordo com a categoria ativa da rodada (‼️ Importante ou ⭕ Rápida)
+  let resolvedType = outcomeType;
+  if (outcomeType === 'miss') {
+    resolvedType = room.roundCategory === 'quick' ? 'quick_miss' : 'important_miss';
+  }
+
+  if (resolvedType === 'correct') {
     target.correctPicks += 1;
     addEvent(room, 'score', `${target.name} acertou o bolão na Rodada ${room.round}!`);
-  } else if (outcomeType === 'quick_miss') {
+  } else if (resolvedType === 'quick_miss') {
     const exploded = applyMarksWithOverflow(room, target, 1, { applyOverflow: true });
     addEvent(
       room,
       exploded ? 'shot' : 'marks',
       exploded
-        ? `${target.name} errou Rápida e ESTOUROU! +1 shot e marcas zeradas.`
-        : `${target.name} errou Rápida (+1 marca → ${target.marks}/${room.maxMarks}).`
+        ? `${target.name} errou (⭕ Rápida) e ESTOUROU! +1 shot e marcas zeradas.`
+        : `${target.name} errou (⭕ Rápida): +1 marca → ${target.marks}/${room.maxMarks}.`
     );
-  } else if (outcomeType === 'important_miss') {
+  } else if (resolvedType === 'important_miss') {
     target.shots += 1;
     pushShotAlert(room, target, {
       shots: 1,
       reason: 'important_miss',
-      title: 'CATEGORIA IMPORTANTE!',
+      title: 'CATEGORIA IMPORTANTE (‼️)',
       subtitle: 'Você errou uma Categoria Importante. Beba 1 shot imediato!'
     });
-    addEvent(room, 'shot', `${target.name} errou Categoria Importante: 1 shot imediato!`);
+    addEvent(room, 'shot', `${target.name} errou (‼️ Importante): 1 shot imediato!`);
   } else {
     const err = new Error('Tipo de resultado inválido.');
     err.status = 400;
@@ -570,7 +622,7 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
     source: 'roomManager.js:recordRoundOutcome',
     room,
     player: target,
-    action: `Resultado da rodada registrado: ${outcomeType}`,
+    action: `Resultado do bolão registrado: ${resolvedType} (categoria: ${room.roundCategory})`,
     details: { marks: target.marks, shots: target.shots, correctPicks: target.correctPicks }
   });
 }
@@ -579,10 +631,29 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
 // CONTROLES DO DONO DA SALA
 // =========================
 
+export function ownerKickPlayer(room, owner, targetPlayerId) {
+  if (targetPlayerId === owner.id) {
+    const err = new Error('Você não pode expulsar a si mesmo.');
+    err.status = 400;
+    throw err;
+  }
+
+  const target = getPlayerOrThrow(room, targetPlayerId);
+  room.kickedPlayers.set(target.id, Date.now());
+  removePlayerFromRoom(room, target.id, { reason: 'kick' });
+
+  serverLog({
+    tag: 'OWNER',
+    source: 'roomManager.js:ownerKickPlayer',
+    room,
+    player: owner,
+    action: `Dono expulsou o jogador ${target.name} (${target.id})`
+  });
+}
+
 export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
   const parsed = Number(newRound);
 
-  // Caso especial: clicar em avançar estando na rodada 30 com autoResolveCycle ativo encerra o ciclo 6
   if (parsed > MAX_ROUNDS && room.round === MAX_ROUNDS && room.autoResolveCycle && room.status !== 'finished') {
     resolveCycleInternal(room, {
       finishedCycle: room.cycle,
@@ -604,7 +675,6 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
   const prevCycle = room.cycle;
   const nextCycle = getCycleFromRound(parsed);
 
-  // Se iniciou um novo ciclo à frente e o toggle automático está ativado -> resolve o ciclo que terminou
   if (room.autoResolveCycle && nextCycle > prevCycle) {
     resolveCycleInternal(room, {
       finishedCycle: prevCycle,
@@ -618,6 +688,7 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
 
   room.round = parsed;
   room.cycle = nextCycle;
+  room.roundCategory = 'important'; // Sempre reseta para Importante (‼️) a cada rodada passada
   room.revealHands = false;
   if (room.status === 'finished' && parsed < MAX_ROUNDS) {
     room.status = 'playing';
@@ -628,20 +699,33 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
     });
   }
 
-  addEvent(room, 'owner', `Dono alterou a rodada: ${prevRound} → ${room.round} (Ciclo ${room.cycle}/6).`);
+  addEvent(room, 'owner', `Dono alterou a rodada: ${prevRound} → ${room.round} (Ciclo ${room.cycle}/6 • ‼️ Importante).`);
   touchRoom(room);
 
   serverLog({
     tag: 'OWNER',
     source: 'roomManager.js:ownerSetRound',
     room,
-    action: `Rodada alterada: ${prevRound} -> ${room.round}`,
+    action: `Rodada alterada: ${prevRound} -> ${room.round} (resetado para important)`,
     details: { prevCycle, nextCycle, autoResolveCycle: room.autoResolveCycle }
   });
 }
 
-export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResolveCycle }) {
+export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResolveCycle, roundCategory }) {
   const changes = [];
+
+  if (roundCategory !== undefined) {
+    if (roundCategory !== 'important' && roundCategory !== 'quick') {
+      const err = new Error('Categoria da rodada inválida (use "important" ou "quick").');
+      err.status = 400;
+      throw err;
+    }
+    if (room.roundCategory !== roundCategory) {
+      room.roundCategory = roundCategory;
+      const label = roundCategory === 'important' ? '‼️ Importante (1 shot)' : '⭕ Rápida (+1 marca)';
+      changes.push(`categoria: ${label}`);
+    }
+  }
 
   if (maxMarks !== undefined) {
     const parsed = Number(maxMarks);
@@ -685,14 +769,19 @@ export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResol
   }
 
   if (changes.length > 0) {
-    addEvent(room, 'owner', `Dono atualizou regras (${changes.join(' | ')}).`);
+    addEvent(room, 'owner', `Dono atualizou a sala (${changes.join(' | ')}).`);
     touchRoom(room);
     serverLog({
       tag: 'OWNER',
       source: 'roomManager.js:ownerUpdateSettings',
       room,
       action: 'Configurações da sala atualizadas',
-      details: { maxMarks: room.maxMarks, defaultHandSize: room.defaultHandSize, autoResolveCycle: room.autoResolveCycle }
+      details: {
+        roundCategory: room.roundCategory,
+        maxMarks: room.maxMarks,
+        defaultHandSize: room.defaultHandSize,
+        autoResolveCycle: room.autoResolveCycle
+      }
     });
   }
 }
@@ -903,6 +992,7 @@ export function ownerExecuteCommand(room, command, payload = {}) {
       room.status = 'playing';
       room.round = 1;
       room.cycle = 1;
+      room.roundCategory = 'important';
       room.revealHands = false;
       room.discard = [];
       room.recentPlays = [];
@@ -997,6 +1087,7 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
     cycle: room.cycle,
     maxCycles: MAX_ROUNDS / ROUNDS_PER_CYCLE,
     isCycleEndRound,
+    roundCategory: room.roundCategory,
     maxMarks: room.maxMarks,
     defaultHandSize: room.defaultHandSize,
     autoResolveCycle: room.autoResolveCycle,
@@ -1015,12 +1106,30 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
   };
 }
 
-// Limpeza de salas abandonadas após TTL
+// Varredor automático de presença (remove quem fechou a janela ou ficou inativo)
 setInterval(() => {
   const now = Date.now();
-  for (const [code, room] of rooms.entries()) {
-    if (now - room.updatedAt > ROOM_TTL_MS) {
-      rooms.delete(code);
+  for (const [, room] of rooms.entries()) {
+    const stalePlayerIds = [];
+
+    for (const player of room.players) {
+      const softExpired =
+        player.disconnectedAt !== null && now - player.disconnectedAt >= SOFT_DISCONNECT_GRACE_MS;
+      const heartbeatExpired = now - player.lastSeenAt >= INACTIVITY_TIMEOUT_MS;
+
+      if (softExpired || heartbeatExpired) {
+        stalePlayerIds.push(player.id);
+      }
+    }
+
+    for (const pid of stalePlayerIds) {
+      const { closed } = removePlayerFromRoom(room, pid, { reason: 'inactivity' });
+      if (closed) break;
+    }
+
+    // Limpeza de salas muito antigas caso sobrem órfãs
+    if (rooms.has(room.code) && now - room.updatedAt > ROOM_TTL_MS) {
+      rooms.delete(room.code);
       serverLog({
         tag: 'CLOSE',
         source: 'roomManager.js:TTL',
@@ -1029,4 +1138,4 @@ setInterval(() => {
       });
     }
   }
-}, 1000 * 60 * 30).unref();
+}, PRESENCE_SWEEP_MS).unref();

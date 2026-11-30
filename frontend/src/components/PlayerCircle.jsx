@@ -67,7 +67,7 @@ function OpponentCardFan({ player, revealHands, tiltDeg }) {
         {extraCount > 0 && <span className="opp-card-extra">+{extraCount}</span>}
       </div>
 
-      {/* Reflexo suave na superfície da mesa (estilo UNO) */}
+      {/* Reflexo suave na superfície da mesa */}
       <div className="opp-fan-reflection" aria-hidden="true">
         {cardsToDraw.map((card, idx) => (
           <div
@@ -126,17 +126,20 @@ export default function PlayerCircle({
   const isImportant = roundCategory === 'important';
   const nextCategory = isImportant ? 'quick' : 'important';
 
-  // Calcula ângulos dos oponentes no arco superior/lateral (deixando a base livre para o leque da sua mão)
+  // Distribui oponentes no arco superior/lateral, deixando a base livre para o leque da mão
   const getOpponentLayout = (index, total) => {
     if (total === 1) {
       return { angleDeg: -90, tiltDeg: 0, side: 'top' };
     }
     if (total === 2) {
       const deg = index === 0 ? -145 : -35;
-      return { angleDeg: deg, tiltDeg: index === 0 ? -16 : 16, side: index === 0 ? 'left' : 'right' };
+      return {
+        angleDeg: deg,
+        tiltDeg: index === 0 ? -16 : 16,
+        side: index === 0 ? 'left' : 'right'
+      };
     }
     if (total === 3) {
-      // Disposição clássica igual à print do UNO: Esquerda, Topo, Direita
       const presets = [
         { angleDeg: -175, tiltDeg: -22, side: 'left' },
         { angleDeg: -90, tiltDeg: 0, side: 'top' },
@@ -145,7 +148,6 @@ export default function PlayerCircle({
       return presets[index];
     }
 
-    // 4+ oponentes distribuídos uniformemente de -188° (esq-baixo) até +8° (dir-baixo) passando pelo topo (-90°)
     const startDeg = -188;
     const endDeg = 8;
     const angleDeg = startDeg + (index / (total - 1)) * (endDeg - startDeg);
@@ -305,7 +307,6 @@ export default function PlayerCircle({
             }}
             onClick={() => onSelectPlayer(player.id)}
           >
-            {/* Cartão de Perfil estilo UNO (faixa de nome + avatar + contador de cartas acoplado) */}
             <div className="uno-profile-card">
               <div className="uno-name-bar">
                 {player.isOwner && <span className="crown-inline">👑</span>}
@@ -326,9 +327,20 @@ export default function PlayerCircle({
                   <span className="pnode-side-badge" title="Acertos no bolão">
                     {player.correctPicks}
                   </span>
+                  {player.roundVote && (
+                    <span
+                      className={`pnode-vote-badge ${player.roundVote}`}
+                      title={
+                        player.roundVote === 'correct'
+                          ? 'Marcou: Acertei'
+                          : 'Marcou: Errei'
+                      }
+                    >
+                      {player.roundVote === 'correct' ? '✓' : '✕'}
+                    </span>
+                  )}
                 </div>
 
-                {/* Contador de cartas acoplado à direita do avatar (igual à print) */}
                 <div className="uno-card-counter" title={`${player.handCount} carta(s) na mão`}>
                   <span className="uno-counter-icon" aria-hidden="true" />
                   <strong>{player.handCount}</strong>
@@ -338,7 +350,6 @@ export default function PlayerCircle({
               {renderMarks(player)}
             </div>
 
-            {/* Leque de cartas seguradas pelo oponente com reflexo */}
             <OpponentCardFan
               player={player}
               revealHands={revealHands}
@@ -348,7 +359,7 @@ export default function PlayerCircle({
         );
       })}
 
-      {/* Perfil do Jogador Local ancorado no canto inferior esquerdo (como UNOLover na print) */}
+      {/* Perfil do Jogador Local ancorado no canto inferior esquerdo */}
       {mePlayer && (
         <button
           type="button"
@@ -379,6 +390,18 @@ export default function PlayerCircle({
               <span className="pnode-side-badge" title="Acertos no bolão">
                 {mePlayer.correctPicks}
               </span>
+              {mePlayer.roundVote && (
+                <span
+                  className={`pnode-vote-badge ${mePlayer.roundVote}`}
+                  title={
+                    mePlayer.roundVote === 'correct'
+                      ? 'Você marcou: Acertei'
+                      : 'Você marcou: Errei'
+                  }
+                >
+                  {mePlayer.roundVote === 'correct' ? '✓' : '✕'}
+                </span>
+              )}
             </div>
 
             <div className="uno-card-counter" title={`${mePlayer.handCount} carta(s) na sua mão`}>

@@ -732,7 +732,10 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
   });
 }
 
-export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResolveCycle, roundCategory }) {
+export function ownerUpdateSettings(
+  room,
+  { maxMarks, defaultHandSize, autoResolveCycle, roundCategory, defaultRoundCategory } = {}
+) {
   const changes = [];
 
   if (defaultRoundCategory !== undefined) {
@@ -811,6 +814,7 @@ export function ownerUpdateSettings(room, { maxMarks, defaultHandSize, autoResol
       room,
       action: 'Configurações da sala atualizadas',
       details: {
+        defaultRoundCategory: room.defaultRoundCategory,
         roundCategory: room.roundCategory,
         maxMarks: room.maxMarks,
         defaultHandSize: room.defaultHandSize,

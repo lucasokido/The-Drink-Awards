@@ -3,6 +3,7 @@ import { getPlayerOrThrow } from '../store/roomStore.js';
 import { randomId } from '../engine/deckEngine.js';
 import {
   MAX_ROUNDS,
+  ROUNDS_PER_CYCLE,
   MAX_RECENT_PLAYS,
   getCycleFromRound,
   applyMarksWithOverflow,
@@ -48,7 +49,8 @@ export function playCard(room, player, instanceId, targetPlayerId = null) {
   const exploded = applyMarksWithOverflow(room, player, cardDef.cost, { applyOverflow: true });
   const effectNote = resolveCardEffect({ room, player, cardDef, target });
 
-  room.discardPile.push(playedInstance);
+  room.discard = room.discard || [];
+  room.discard.push(playedInstance);
   player.playedThisRound = true;
 
   const playEntry = {
@@ -110,6 +112,7 @@ export function recordRoundOutcome(room, actor, targetPlayerId, outcomeType) {
 
 export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
   const parsed = Number(newRound);
+  const maxCycles = MAX_ROUNDS / ROUNDS_PER_CYCLE;
 
   if (parsed > MAX_ROUNDS && room.round === MAX_ROUNDS && room.autoResolveCycle && room.status !== 'finished') {
     resolveCycleEnd(room, 'auto_match_end');
@@ -161,7 +164,7 @@ export function ownerSetRound(room, newRound, resetPlayedFlags = true) {
 
   commitRoomMutation(room, {
     eventType: 'owner',
-    eventText: `Rodada ${prevRound} → ${room.round} (Ciclo ${room.cycle}/${room.maxCycles} • ${catLabel}).`,
+    eventText: `Rodada ${prevRound} → ${room.round} (Ciclo ${room.cycle}/${maxCycles} • ${catLabel}).`,
     log: {
       tag: 'OWNER',
       source: 'gameplayService.js:ownerSetRound',

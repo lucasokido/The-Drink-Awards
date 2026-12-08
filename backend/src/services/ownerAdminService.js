@@ -22,7 +22,7 @@ function resetMatchState(room) {
   room.roundCategory = room.defaultRoundCategory || 'important';
   room.revealHands = false;
   room.roundModifiers = [];
-  room.discardPile = [];
+  room.discard = [];
   room.recentPlays = [];
   room.shotAlerts = [];
   room.deck = buildDeckFromConfig(room.deckConfig);
@@ -32,6 +32,7 @@ function resetMatchState(room) {
     player.shots = 0;
     player.correctPicks = 0;
     player.hand = [];
+    player.shotAlerts = [],
     player.buffs = [];
     player.playedThisRound = false;
     player.roundVote = null;
@@ -72,10 +73,10 @@ const COMMAND_HANDLERS = {
   },
 
   reshuffle_discard: (room) => {
-    const count = room.discardPile.length;
+    const count = room.discard.length;
     if (count > 0) {
-      room.deck.push(...room.discardPile);
-      room.discardPile = [];
+      room.deck.push(...room.discard);
+      room.discard = [];
       room.deck = shuffleArray(room.deck);
     }
     return {

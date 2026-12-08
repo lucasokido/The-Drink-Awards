@@ -4,6 +4,8 @@ import { MAX_ROUNDS, ROUNDS_PER_CYCLE } from './rulesEngine.js';
 export function serializeRoomForPlayer(room, requesterPlayerId) {
   const isCycleEndRound = room.round % ROUNDS_PER_CYCLE === 0;
   const requester = room.players.find((p) => p.id === requesterPlayerId);
+  const discardList = room.discard || [];
+  const activeModifiers = (room.roundModifiers || []).filter((m) => !m.armOnNextRound);
 
   const ranking = [...room.players]
     .sort((a, b) => {
@@ -32,6 +34,7 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
       correctPicks: p.correctPicks,
       playedThisRound: p.playedThisRound,
       roundVote: p.roundVote,
+      buffs: p.buffs || [],
       handCount: p.hand.length,
       hand: canSeeHand
         ? p.hand.map((inst) => ({
@@ -42,7 +45,7 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
     };
   });
 
-  const recentDiscard = room.discard
+  const recentDiscard = discardList
     .slice(-10)
     .reverse()
     .map((inst) => ({
@@ -64,20 +67,21 @@ export function serializeRoomForPlayer(room, requesterPlayerId) {
     isCycleEndRound,
     defaultRoundCategory: room.defaultRoundCategory,
     roundCategory: room.roundCategory,
+    roundModifiers: activeModifiers,
     maxMarks: room.maxMarks,
     defaultHandSize: room.defaultHandSize,
     autoResolveCycle: room.autoResolveCycle,
     revealHands: room.revealHands,
     deckCount: room.deck.length,
-    discardCount: room.discard.length,
+    discardCount: discardList.length,
     totalConfiguredCards,
     recentPlays: room.recentPlays,
-    myShotAlerts: requester ? requester.shotAlerts : [],
+    myShotAlerts: requester ? requester.shotAlerts || [] : [],
     recentDiscard,
     deckConfig: room.deckConfig,
     catalog: CARDS_CATALOG,
     players,
     ranking,
-    events: room.events
+    events: room.events || []
   };
 }

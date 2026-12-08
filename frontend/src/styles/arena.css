@@ -1,4 +1,430 @@
 /* =========================================================
+   ESTRUTURA GERAL DA SALA (SHELL, HUD, DOCA E SIDEBARS)
+   ========================================================= */
+.wb-shell {
+  display: flex;
+  height: 100dvh;
+  width: 100vw;
+  overflow: hidden;
+  background: radial-gradient(
+    circle at 42% 45%,
+    var(--arena-center) 0%,
+    var(--arena-mid) 48%,
+    var(--arena-edge) 100%
+  );
+}
+
+.wb-arena {
+  flex: 1;
+  min-width: 0;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  position: relative;
+  overflow: hidden;
+}
+
+/* HUD Superior */
+.wb-top-hud {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 14px;
+  background: linear-gradient(to bottom, rgba(10, 13, 20, 0.85), rgba(10, 13, 20, 0.25));
+  pointer-events: none;
+}
+
+.wb-top-hud > * {
+  pointer-events: auto;
+}
+
+.hud-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.25);
+  color: var(--text);
+  font-size: 0.78rem;
+  font-weight: 600;
+  backdrop-filter: blur(6px);
+}
+
+.hud-pill.subtle {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: rgba(148, 163, 184, 0.16);
+  color: var(--muted);
+}
+
+.hud-pill.code-pill {
+  border-color: rgba(234, 179, 8, 0.45);
+  color: var(--gold-soft);
+}
+
+.hud-pill.owner-pill {
+  background: rgba(234, 179, 8, 0.16);
+  border-color: rgba(234, 179, 8, 0.55);
+  color: var(--gold-soft);
+}
+
+.hud-icon-btn {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  font-size: 0.85rem;
+}
+
+.hud-icon-btn.leave-btn:hover:not(:disabled) {
+  background: rgba(220, 38, 38, 0.28);
+  border-color: var(--danger);
+  color: #fecaca;
+}
+
+/* Toasts flutuantes */
+.floating-toast {
+  position: relative;
+  z-index: 20;
+  align-self: center;
+  max-width: min(90vw, 560px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.floating-toast.error {
+  background: rgba(153, 27, 27, 0.92);
+  border: 1px solid #f87171;
+  color: #fee2e2;
+}
+
+.floating-toast.warn {
+  background: rgba(120, 53, 15, 0.92);
+  border: 1px solid var(--gold);
+  color: var(--gold-soft);
+}
+
+/* Centro da Arena */
+.wb-arena-center {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 12px;
+  position: relative;
+}
+
+/* Doca Inferior e Mão do Jogador */
+.player-hand-stage {
+  position: relative;
+  z-index: 18;
+  height: clamp(128px, 21dvh, 172px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding: 0 16px 6px;
+  pointer-events: none;
+}
+
+.player-hand-stage > * {
+  pointer-events: auto;
+}
+
+.wb-bottom-dock {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 16px;
+  background: var(--dock-bg);
+  border-top: 1px solid var(--border);
+}
+
+.dock-outcomes {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.vote-toggle-group {
+  display: inline-flex;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--panel-alt);
+}
+
+.vote-toggle-opt {
+  border-radius: 0;
+  padding: 7px 12px;
+  background: transparent;
+  border: none;
+  font-size: 0.8rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.vote-toggle-opt.hit.selected {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.vote-toggle-opt.miss.selected {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.vote-progress-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.vote-progress-pill.all-ready {
+  border-color: rgba(34, 197, 94, 0.55);
+  color: #86efac;
+}
+
+.dock-gesture-hint {
+  font-size: 0.74rem;
+  color: var(--muted);
+  text-align: center;
+}
+
+.dock-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-chip {
+  padding: 5px 10px;
+  border-radius: 999px;
+  font-size: 0.74rem;
+  font-weight: 800;
+}
+
+.status-chip.ready {
+  background: rgba(34, 197, 94, 0.16);
+  border: 1px solid rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+
+.status-chip.used {
+  background: rgba(148, 163, 184, 0.14);
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  color: var(--muted);
+}
+
+/* Barra Lateral Direita (RightSidebar) */
+.wb-sidebar {
+  width: 320px;
+  flex-shrink: 0;
+  height: 100dvh;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  z-index: 25;
+  transition: width 0.2s ease, transform 0.2s ease;
+}
+
+.wb-sidebar.collapsed {
+  width: 0;
+  border-left: none;
+  overflow: hidden;
+}
+
+.wb-sidebar-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  background: rgba(13, 17, 24, 0.7);
+}
+
+.tab-icon-btn {
+  flex: 1;
+  padding: 7px 6px;
+  border-radius: 8px;
+  background: transparent;
+  border: 1px solid transparent;
+  font-size: 0.9rem;
+}
+
+.tab-icon-btn.active {
+  background: var(--panel-alt);
+  border-color: var(--border);
+}
+
+.wb-sidebar-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.wb-sidebar-body.padded {
+  padding: 14px;
+  gap: 12px;
+}
+
+/* Drawer / Catálogo de Baralho (DeckConfigSidebar) */
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 65;
+  background: rgba(2, 6, 23, 0.72);
+  backdrop-filter: blur(4px);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.deck-sidebar {
+  width: min(94vw, 440px);
+  height: 100dvh;
+  background: var(--sidebar-bg);
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  padding: 18px;
+  gap: 12px;
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.75);
+}
+
+.sidebar-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+}
+
+.sidebar-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.pill {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+  font-size: 0.76rem;
+}
+
+.pill.active {
+  background: rgba(234, 179, 8, 0.2);
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.sidebar-card-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.sidebar-card-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px;
+  border-radius: 12px;
+  background: var(--panel-alt);
+  border: 1px solid var(--border);
+}
+
+.sidebar-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.sidebar-card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 0.85rem;
+}
+
+.sidebar-card-desc {
+  font-size: 0.74rem;
+  color: var(--muted);
+  margin-top: 2px;
+  line-height: 1.3;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.qty-stepper button {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: #0d1118;
+  border: 1px solid var(--border);
+  font-size: 0.85rem;
+}
+
+.qty-stepper span {
+  min-width: 18px;
+  text-align: center;
+  font-weight: 800;
+  font-size: 0.84rem;
+}
+
+/* =========================================================
    ARENA CENTRAL DO CÍRCULO DE JOGADORES
    ========================================================= */
 .arena-circle-stage {
@@ -21,7 +447,12 @@
   width: min(76vw, 560px);
   height: min(56dvh, 410px);
   border: 1px dashed rgba(245, 158, 11, 0.25);
-  background: radial-gradient(circle, rgba(245, 158, 11, 0.06) 0%, rgba(15, 23, 42, 0.08) 72%, transparent 100%);
+  background: radial-gradient(
+    circle,
+    rgba(245, 158, 11, 0.06) 0%,
+    rgba(15, 23, 42, 0.08) 72%,
+    transparent 100%
+  );
 }
 
 .arena-ring.inner {
@@ -520,7 +951,12 @@
   position: absolute;
   inset: -8px -6px -4px;
   border-radius: 14px;
-  background: radial-gradient(circle at 50% 75%, rgba(239, 68, 68, 0.65), rgba(245, 158, 11, 0.2) 60%, transparent 75%);
+  background: radial-gradient(
+    circle at 50% 75%,
+    rgba(239, 68, 68, 0.65),
+    rgba(245, 158, 11, 0.2) 60%,
+    transparent 75%
+  );
   filter: blur(4px);
   animation: flamePulse 0.9s infinite alternate;
   z-index: 1;
@@ -662,7 +1098,7 @@
 .me-corner-card {
   position: fixed;
   left: 16px;
-  bottom: 16px;
+  bottom: 58px;
   z-index: 22;
   display: flex;
   flex-direction: column;

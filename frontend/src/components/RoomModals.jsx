@@ -1,10 +1,10 @@
-import React, { useState } from 'react';
-import { getAvatarEmoji } from '../data/avatars.js';
+import React, { useEffect, useState } from 'react';
 import InteractiveCard from './InteractiveCard.jsx';
 import PlayerInspectModal from './PlayerInspectModal.jsx';
 import PlayedCardPopup from './PlayedCardPopup.jsx';
 import ShotPopup from './ShotPopup.jsx';
 import DeckConfigSidebar from './DeckConfigSidebar.jsx';
+import TargetSelectModal from './TargetSelectModal.jsx';
 
 export default function RoomModals({
   state,
@@ -13,16 +13,16 @@ export default function RoomModals({
   busy,
   inspectedPlayer,
   selectedHandCard,
-  quickTargetCard,
+  targetPrompt,
   deckSidebarOpen,
   currentCardPopup,
   currentShotPopup,
   onCloseInspect,
   onCloseHandCard,
-  onCloseQuickTarget,
+  onCancelTargetPrompt,
   onCloseDeckSidebar,
-  onPlayFromModal,
-  onConfirmQuickTarget,
+  onRequestPlayFromModal,
+  onConfirmTargetPrompt,
   onOwnerMarks,
   onOwnerStats,
   onOwnerKick,
@@ -33,10 +33,13 @@ export default function RoomModals({
 }) {
   const [selectedTarget, setSelectedTarget] = useState('');
 
-  const handlePlayModalSubmit = async () => {
+  useEffect(() => {
+    if (!selectedHandCard) setSelectedTarget('');
+  }, [selectedHandCard]);
+
+  const handlePlayModalSubmit = () => {
     if (!selectedHandCard) return;
-    const ok = await onPlayFromModal(selectedHandCard.instanceId, selectedTarget || null);
-    if (ok) setSelectedTarget('');
+    onRequestPlayFromModal(selectedHandCard, selectedTarget || null);
   };
 
   return (
@@ -72,42 +75,14 @@ export default function RoomModals({
         </div>
       )}
 
-      {/* Seletor Rápido de Alvo ao arrastar cartas (Crash / Roubo! / Troca) */}
-      {quickTargetCard && (
-        <div className="modal-backdrop" onClick={onCloseQuickTarget}>
-          <div className="quick-target-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="inspect-header">
-              <h3>Escolha o alvo de {quickTargetCard.name}</h3>
-              <button type="button" className="btn-ghost btn-sm" onClick={onCloseQuickTarget}>
-                ✕
-              </button>
-            </div>
-            <p className="muted">{quickTargetCard.effect}</p>
-            <div className="quick-target-list">
-              {state.players
-                .filter((p) => p.id !== me?.id)
-                .map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    className="quick-target-btn"
-                    disabled={busy}
-                    onClick={() => onConfirmQuickTarget(p.id)}
-                  >
-                    <span
-                      className="tiny-avatar"
-                      style={{ backgroundColor: p.avatar?.bg || '#2563eb' }}
-                    >
-                      {getAvatarEmoji(p.avatar?.iconId)}
-                    </span>
-                    <strong>{p.name}</strong>
-                    <span className="muted">{p.marks}/{state.maxMarks}♥</span>
-                  </button>
-                ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Seleção de Alvo Único (ícone + nome abaixo, outline, Confirmar verde / Cancelar vermelho) */}
+      <TargetSelectModal
+        card={targetPrompt?.card || null}
+        candidates={targetPrompt?.candidates || []}
+        busy={busy}
+        onConfirm={onConfirmTargetPrompt}
+        onCancel={onCancelTargetPrompt}
+      />
 
       {/* Modal de Análise Detalhada ao clicar em uma carta da mão */}
       {selectedHandCard && (

@@ -17,12 +17,7 @@ export default function PlayerInspectModal({
   if (!player) return null;
 
   const canInspectCards = Boolean(player.hand && (revealHands || isMe));
-
-  const handleKick = () => {
-    if (window.confirm(`Expulsar ${player.name} da sala? As cartas dele voltarão ao monte.`)) {
-      onOwnerKick?.(player.id);
-    }
-  };
+  const buffs = Array.isArray(player.buffs) ? player.buffs : [];
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -48,8 +43,45 @@ export default function PlayerInspectModal({
               </p>
             </div>
           </div>
-          <button type="button" className="btn-ghost btn-sm" onClick={onClose}>✕</button>
+          <button type="button" className="btn-ghost btn-sm" onClick={onClose}>
+            ✕
+          </button>
         </div>
+
+        {/* Efeitos / Buffs ativos e carta responsável */}
+        {buffs.length > 0 && (
+          <div className="inspect-section inspect-buffs-box">
+            <div className="inspect-section-head">
+              <h4>Efeitos Ativos ({buffs.length})</h4>
+              <span className="muted">Carta responsável pelo efeito</span>
+            </div>
+
+            <div className="inspect-buffs-list">
+              {buffs.map((buff) => {
+                const sourceCard = {
+                  id: buff.cardId,
+                  slug: buff.slug || buff.cardId?.replaceAll('_', '-'),
+                  name: buff.cardName,
+                  cost: 0,
+                  category: 'Efeito Ativo',
+                  condition: 'Ativado na partida',
+                  effect: buff.description || buff.label
+                };
+
+                return (
+                  <div key={buff.id} className="inspect-buff-item">
+                    <InteractiveCard card={sourceCard} size="sm" />
+                    <div className="inspect-buff-meta">
+                      <span className="buff-source-pill">Carta: {buff.cardName}</span>
+                      <strong>{buff.label}</strong>
+                      <p className="muted">{buff.description}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Cartas do jogador */}
         <div className="inspect-section">
@@ -128,20 +160,17 @@ export default function PlayerInspectModal({
               >
                 +1 Shot
               </button>
-            </div>
-
-            {!isMe && (
-              <div className="inspect-danger-zone">
+              {!isMe && onOwnerKick && (
                 <button
                   type="button"
-                  className="btn-kick full-width"
+                  className="btn-danger btn-sm"
                   disabled={busy}
-                  onClick={handleKick}
+                  onClick={() => onOwnerKick(player.id)}
                 >
-                  🚫 Expulsar {player.name} da Sala
+                  Expulsar
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         )}
       </div>

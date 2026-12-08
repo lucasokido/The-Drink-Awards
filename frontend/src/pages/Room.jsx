@@ -10,7 +10,16 @@ import RoomBottomDock from '../components/RoomBottomDock.jsx';
 import RightSidebar from '../components/RightSidebar.jsx';
 import RoomModals from '../components/RoomModals.jsx';
 
-const TARGET_REQUIRED_CARDS = new Set(['troca', 'crash', 'roubo']);
+// Cartas do baralho atual cujo efeito exige escolher um jogador alvo único
+const SINGLE_TARGET_CARDS = new Set([
+  'ajuda_do_dono',
+  'calado',
+  'perdeu_no_argumento',
+  'me_tira_da_boca',
+  'juiz_ladrao',
+  'soberba_precede_a_queda',
+  'cair_atirando'
+]);
 
 export default function Room({ roomCode, onLeave }) {
   const {
@@ -39,7 +48,8 @@ export default function Room({ roomCode, onLeave }) {
   const [deckSidebarOpen, setDeckSidebarOpen] = useState(false);
   const [inspectedPlayerId, setInspectedPlayerId] = useState(null);
   const [selectedHandCard, setSelectedHandCard] = useState(null);
-  const [quickTargetCard, setQuickTargetCard] = useState(null);
+  // targetPrompt: { card, candidates, fromModal } | null
+  const [targetPrompt, setTargetPrompt] = useState(null);
 
   if (!session) {
     return (
@@ -71,6 +81,19 @@ export default function Room({ roomCode, onLeave }) {
     ? state.players.find((p) => p.id === inspectedPlayerId)
     : null;
 
+  const getCandidatesForCard = (card) => {
+    // Ajuda do Dono permite escolher qualquer jogador (inclusive você mesmo); demais miram outros jogadores
+    if (card?.id === 'ajuda_do_dono') {
+      return state.players;
+    }
+    const others = state.players.filter((p) => p.id !== me?.id);
+    return others.length > 0 ? others : state.players;
+  };
+
+  const commitPlayCard = async (instanceId, targetId = null) => {
+    return runAction(() => api.playCard(roomCode, session, instanceId, targetId));
+  };
+
   const handleExitRoom = async () => {
     await leaveRoomExplicit();
     onLeave();
@@ -82,27 +105,49 @@ export default function Room({ roomCode, onLeave }) {
     runAction(() => api.recordOutcome(roomCode, session, nextVote));
   };
 
+  // Arrastar carta para cima
   const handleDragPlayCard = async (card) => {
     if (!card || me?.playedThisRound || state.status === 'finished') return;
-    const hasOpponents = state.players.some((p) => p.id !== me?.id);
-    if (TARGET_REQUIRED_CARDS.has(card.id) && hasOpponents) {
-      setQuickTargetCard(card);
+    if (SINGLE_TARGET_CARDS.has(card.id)) {
+      setTargetPrompt({
+        card,
+        candidates: getCandidatesForCard(card),
+        fromModal: false
+      });
       return;
     }
-    await runAction(() => api.playCard(roomCode, session, card.instanceId, null));
+    await commitPlayCard(card.instanceId, null);
   };
 
-  const handleConfirmQuickTarget = async (targetId) => {
-    if (!quickTargetCard) return;
-    const cardToPlay = quickTargetCard;
-    setQuickTargetCard(null);
-    await runAction(() => api.playCard(roomCode, session, cardToPlay.instanceId, targetId));
-  };
-
-  const handlePlayFromModal = async (instanceId, targetId) => {
-    const ok = await runAction(() => api.playCard(roomCode, session, instanceId, targetId));
+  // Clicar em "Jogar Carta" dentro do modal de inspeção
+  const handleRequestPlayFromModal = async (card, preselectedTargetId) => {
+    if (!card || me?.playedThisRound || state.status === 'finished') return;
+    if (SINGLE_TARGET_CARDS.has(card.id) && !preselectedTargetId) {
+      setTargetPrompt({
+        card,
+        candidates: getCandidatesForCard(card),
+        fromModal: true
+      });
+      return;
+    }
+    const ok = await commitPlayCard(card.instanceId, preselectedTargetId);
     if (ok) setSelectedHandCard(null);
-    return ok;
+  };
+
+  // Confirmar alvo único -> lança a carta e aplica efeitos na engine
+  const handleConfirmTargetPrompt = async (targetId) => {
+    if (!targetPrompt?.card || !targetId) return;
+    const { card, fromModal } = targetPrompt;
+    setTargetPrompt(null);
+    const ok = await commitPlayCard(card.instanceId, targetId);
+    if (ok && fromModal) {
+      setSelectedHandCard(null);
+    }
+  };
+
+  // Cancelar alvo único -> desfaz o uso antes de registrar como jogada
+  const handleCancelTargetPrompt = () => {
+    setTargetPrompt(null);
   };
 
   const handleKickPlayer = async (targetPlayerId) => {
@@ -143,6 +188,7 @@ export default function Room({ roomCode, onLeave }) {
             status={state.status}
             round={state.round}
             maxRounds={state.maxRounds}
+            roundModifiers={state.roundModifiers}
             cycle={state.cycle}
             maxCycles={state.maxCycles}
             isCycleEndRound={state.isCycleEndRound}
@@ -199,16 +245,16 @@ export default function Room({ roomCode, onLeave }) {
         busy={busy}
         inspectedPlayer={inspectedPlayer}
         selectedHandCard={selectedHandCard}
-        quickTargetCard={quickTargetCard}
+        targetPrompt={targetPrompt}
         deckSidebarOpen={deckSidebarOpen}
         currentCardPopup={currentCardPopup}
         currentShotPopup={currentShotPopup}
         onCloseInspect={() => setInspectedPlayerId(null)}
         onCloseHandCard={() => setSelectedHandCard(null)}
-        onCloseQuickTarget={() => setQuickTargetCard(null)}
+        onCancelTargetPrompt={handleCancelTargetPrompt}
         onCloseDeckSidebar={() => setDeckSidebarOpen(false)}
-        onPlayFromModal={handlePlayFromModal}
-        onConfirmQuickTarget={handleConfirmQuickTarget}
+        onRequestPlayFromModal={handleRequestPlayFromModal}
+        onConfirmTargetPrompt={handleConfirmTargetPrompt}
         onOwnerMarks={(pid, p) => runAction(() => api.ownerSetPlayerMarks(roomCode, session, pid, p))}
         onOwnerStats={(pid, p) => runAction(() => api.ownerSetPlayerStats(roomCode, session, pid, p))}
         onOwnerKick={handleKickPlayer}

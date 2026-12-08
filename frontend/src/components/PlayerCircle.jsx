@@ -95,6 +95,7 @@ export default function PlayerCircle({
   maxCycles,
   isCycleEndRound,
   roundCategory = 'quick',
+  roundModifiers = [],
   autoResolveCycle,
   maxMarks,
   deckCount,
@@ -180,6 +181,27 @@ export default function PlayerCircle({
       </div>
     );
   };
+
+  const renderBuffBadge = (player) => {
+    const buffs = Array.isArray(player.buffs) ? player.buffs : [];
+    if (buffs.length === 0) return null;
+    const primary = buffs[0];
+    return (
+      <span
+        className="buff-aura-badge"
+        title={`Sob efeito de "${primary.cardName}"${
+          buffs.length > 1 ? ` (+${buffs.length - 1})` : ''
+        } — clique para inspecionar`}
+      >
+        ✦ {primary.cardName}
+        {buffs.length > 1 ? ` +${buffs.length - 1}` : ''}
+      </span>
+    );
+  };
+
+  const meBuffs = Array.isArray(mePlayer?.buffs) ? mePlayer.buffs : [];
+  const meHasBuff = meBuffs.length > 0;
+  const meIsDanger = Boolean(mePlayer && maxMarks > 1 && mePlayer.marks >= maxMarks - 1);
 
   return (
     <div className="arena-circle-stage">
@@ -281,6 +303,21 @@ export default function PlayerCircle({
             <span>{isImportant ? 'Importante' : 'Rápida'}</span>
           </div>
         )}
+
+        {/* Modificadores ativos na rodada (ex.: Amplificador, Língua presa, Dublagem) */}
+        {Array.isArray(roundModifiers) && roundModifiers.length > 0 && (
+          <div className="round-modifiers-strip">
+            {roundModifiers.map((mod) => (
+              <span
+                key={mod.id}
+                className="round-mod-chip"
+                title={`${mod.cardName}: ${mod.description || mod.label}`}
+              >
+                ⚡ {mod.cardName} — {mod.label}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Oponentes ao redor da mesa com leque de cartas + perfil compacto */}
@@ -290,6 +327,7 @@ export default function PlayerCircle({
         const cos = Math.cos(rad);
         const sin = Math.sin(rad);
         const isDanger = maxMarks > 1 && player.marks >= maxMarks - 1;
+        const hasBuff = Array.isArray(player.buffs) && player.buffs.length > 0;
 
         return (
           <button
@@ -299,6 +337,7 @@ export default function PlayerCircle({
               'player-node',
               `side-${side}`,
               isDanger ? 'is-danger' : '',
+              hasBuff ? 'has-active-buff' : '',
               player.playedThisRound ? 'has-played' : ''
             ].join(' ')}
             style={{
@@ -315,6 +354,7 @@ export default function PlayerCircle({
 
               <div className="uno-avatar-row">
                 <div className="pnode-avatar-wrap">
+                  {renderBuffBadge(player)}
                   {isDanger && <span className="danger-flame" aria-hidden="true" />}
                   <div
                     className="pnode-avatar square"
@@ -363,11 +403,11 @@ export default function PlayerCircle({
       {mePlayer && (
         <button
           type="button"
-          className={`me-corner-card ${
-            maxMarks > 1 && mePlayer.marks >= maxMarks - 1 ? 'is-danger' : ''
+          className={`me-corner-card ${meIsDanger ? 'is-danger' : ''} ${
+            meHasBuff ? 'has-active-buff' : ''
           }`}
           onClick={() => onSelectPlayer(mePlayer.id)}
-          title="Clique para ver detalhes do seu perfil"
+          title="Clique para ver detalhes do seu perfil e efeitos ativos"
         >
           <div className="uno-name-bar is-me">
             {mePlayer.isOwner && <span className="crown-inline">👑</span>}
@@ -376,9 +416,8 @@ export default function PlayerCircle({
 
           <div className="uno-avatar-row">
             <div className="pnode-avatar-wrap">
-              {maxMarks > 1 && mePlayer.marks >= maxMarks - 1 && (
-                <span className="danger-flame" aria-hidden="true" />
-              )}
+              {renderBuffBadge(mePlayer)}
+              {meIsDanger && <span className="danger-flame" aria-hidden="true" />}
               <div
                 className="pnode-avatar square"
                 style={{ backgroundColor: mePlayer.avatar?.bg || '#2563eb' }}

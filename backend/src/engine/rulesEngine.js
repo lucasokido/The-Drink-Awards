@@ -1,195 +1,265 @@
 import { CARDS_BY_ID } from '../data/cardsCatalog.js';
-import { serverLog } from '../utils/logger.js';
-import { dealCardsToPlayer, randomId } from './deckEngine.js';
+import { dealCardsToPlayer } from './deckEngine.js';
 
-export const MAX_ROUNDS = 30;
-export const ROUNDS_PER_CYCLE = 5;
-export const MAX_EVENTS = 120;
-export const MAX_RECENT_PLAYS = 12;
-const MAX_SHOT_ALERTS = 12;
-
-export function getCycleFromRound(round) {
-  return Math.ceil(round / ROUNDS_PER_CYCLE);
-}
-
-export function touchRoom(room) {
-  room.version += 1;
-  room.updatedAt = Date.now();
-}
-
-export function addEvent(room, type, message, meta = {}) {
-  room.events.unshift({
-    id: randomId(5),
-    type,
-    message,
-    meta,
-    round: room.round,
-    cycle: room.cycle,
-    timestamp: new Date().toISOString()
+export function pushShotAlert(room, player, alert) {
+  room.shotAlerts = room.shotAlerts || [];
+  room.shotAlerts.push({
+    alertId: `shot_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    playerId: player.id,
+    playerName: player.name,
+    ...alert
   });
-  if (room.events.length > MAX_EVENTS) {
-    room.events.length = MAX_EVENTS;
+}
+
+export function grantPlayerBuff(player, buff) {
+  player.buffs = player.buffs || [];
+  // Evita duplicar exatamente o mesmo tipo de buff da mesma carta
+  const existingIdx = player.buffs.findIndex(
+    (b) => b.type === buff.type && b.cardId === buff.cardId
+  );
+  if (existingIdx !== -1) {
+    player.buffs[existingIdx] = {
+      ...player.buffs[existingIdx],
+      ...buff,
+      remaining: Math.max(player.buffs[existingIdx].remaining || 1, buff.remaining || 1)
+    };
+  } else {
+    player.buffs.push({
+      id: `buff_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      remaining: 1,
+      ...buff
+    });
   }
 }
 
-export function onDeckReshuffled(room) {
-  addEvent(room, 'deck', 'O monte acabou! O descarte foi reembaralhado no monte.');
+export function consumePlayerBuff(player, type) {
+  player.buffs = player.buffs || [];
+  const idx = player.buffs.findIndex((b) => b.type === type && (b.remaining ?? 1) > 0);
+  if (idx === -1) return null;
+  const buff = player.buffs[idx];
+  const nextRemaining = (buff.remaining ?? 1) - 1;
+  if (nextRemaining <= 0) {
+    player.buffs.splice(idx, 1);
+  } else {
+    player.buffs[idx] = { ...buff, remaining: nextRemaining };
+  }
+  return buff;
 }
 
-export function pushShotAlert(room, player, { shots, reason, title, subtitle, leftoverCards = [] }) {
-  const alert = {
-    alertId: randomId(6),
-    shots,
-    reason,
-    title,
-    subtitle,
-    leftoverCards,
-    round: room.round,
-    cycle: room.cycle,
-    timestamp: Date.now()
-  };
-  player.shotAlerts.push(alert);
-  if (player.shotAlerts.length > MAX_SHOT_ALERTS) {
-    player.shotAlerts.shift();
-  }
+export function addRoomModifier(room, modifier) {
+  room.roundModifiers = room.roundModifiers || [];
+  room.roundModifiers.push({
+    id: `mod_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    remainingRounds: 1,
+    ...modifier
+  });
+}
 
-  serverLog({
-    tag: 'SHOT',
-    source: 'rulesEngine.js:pushShotAlert',
-    room,
-    player,
-    action: `Popup de shot enfileirado (${shots} shot(s))`,
-    details: { alertId: alert.alertId, reason, totalShots: player.shots }
+export function consumeRoomModifier(room, predicate) {
+  room.roundModifiers = room.roundModifiers || [];
+  const idx = room.roundModifiers.findIndex(predicate);
+  if (idx === -1) return null;
+  const [mod] = room.roundModifiers.splice(idx, 1);
+  return mod;
+}
+
+export function tickRoundModifiersOnAdvance(room) {
+  room.roundModifiers = (room.roundModifiers || []).filter((mod) => {
+    // Modificadores armados para a próxima rodada passam a valer nesta rodada
+    if (mod.armOnNextRound) {
+      mod.armOnNextRound = false;
+      return true;
+    }
+    const nextRemaining = (mod.remainingRounds ?? 1) - 1;
+    return nextRemaining > 0;
   });
 }
 
 export function applyMarksWithOverflow(room, player, delta, { applyOverflow = true } = {}) {
+  if (!delta) return false;
   player.marks = Math.max(0, player.marks + delta);
-  let exploded = false;
 
-  if (applyOverflow && player.marks >= room.maxMarks) {
-    player.shots += 1;
-    player.marks = 0;
-    exploded = true;
-    pushShotAlert(room, player, {
-      shots: 1,
-      reason: 'overflow',
-      title: 'VOCÊ ESTOUROU!',
-      subtitle: `Você atingiu ${room.maxMarks} marcas. Beba 1 shot e suas marcas foram zeradas.`
+  if (!applyOverflow || player.marks < room.maxMarks) {
+    return false;
+  }
+
+  // Buff do "Bob": anula o próximo estouro ao atingir o limite de marcas
+  const bobBuff = consumePlayerBuff(player, 'prevent_next_overflow');
+  if (bobBuff) {
+    player.marks = Math.max(0, room.maxMarks - 1);
+    room.logs.unshift({
+      id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      text: `🧽 ${player.name} ativou "${bobBuff.cardName}" e anulou o estouro (marcas seguradas em ${player.marks}/${room.maxMarks}).`,
+      time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
     });
-  }
-  return exploded;
-}
-
-export function applyPendingRoundVotes(room) {
-  const hits = [];
-  const misses = [];
-  const isImportant = room.roundCategory === 'important';
-
-  for (const player of room.players) {
-    if (player.roundVote === 'correct') {
-      player.correctPicks += 1;
-      hits.push(player.name);
-    } else if (player.roundVote === 'miss') {
-      if (isImportant) {
-        player.shots += 1;
-        pushShotAlert(room, player, {
-          shots: 1,
-          reason: 'important_miss',
-          title: 'CATEGORIA IMPORTANTE (‼️)',
-          subtitle: `Rodada ${room.round} encerrada! Você errou e deve beber 1 shot.`
-        });
-        misses.push(`${player.name} (1 shot)`);
-      } else {
-        const exploded = applyMarksWithOverflow(room, player, 1, { applyOverflow: true });
-        misses.push(
-          exploded
-            ? `${player.name} (ESTOUROU! +1 shot)`
-            : `${player.name} (${player.marks}/${room.maxMarks}♥)`
-        );
-      }
-    }
-    player.roundVote = null;
+    return false;
   }
 
-  if (hits.length === 0 && misses.length === 0) return false;
+  player.shots += 1;
+  player.marks = 0;
 
-  const catLabel = isImportant ? '‼️ Importante' : '⭕ Rápida';
-  const parts = [];
-  if (hits.length > 0) parts.push(`✓ Acertaram: ${hits.join(', ')}`);
-  if (misses.length > 0) parts.push(`✕ Erraram: ${misses.join(', ')}`);
-
-  addEvent(
-    room,
-    misses.length > 0 ? (isImportant ? 'shot' : 'marks') : 'score',
-    `Rodada ${room.round} (${catLabel}) resolvida — ${parts.join(' | ')}.`
-  );
-
-  serverLog({
-    tag: 'ROOM',
-    source: 'rulesEngine.js:applyPendingRoundVotes',
-    room,
-    action: `Votos coletivos da Rodada ${room.round} aplicados (${room.roundCategory})`,
-    details: { hits, misses }
+  pushShotAlert(room, player, {
+    shots: 1,
+    reason: 'marks_overflow',
+    title: 'LIMITE DE MARCAS ATINGIDO!',
+    subtitle: `${player.name} atingiu ${room.maxMarks} marcas: beba 1 shot e o contador foi zerado.`
   });
 
   return true;
 }
 
-export function resolveCycleInternal(room, { finishedCycle, targetRound, finishMatch = false, triggerLabel = 'Dono' }) {
-  applyPendingRoundVotes(room);
+export function applyPendingRoundVotes(room) {
+  const isImportant = room.roundCategory === 'important';
+  const doubleQuickMod = !isImportant
+    ? consumeRoomModifier(room, (m) => m.type === 'double_quick_miss' && !m.armOnNextRound)
+    : null;
 
-  const penalties = [];
-  for (const player of room.players) {
-    const leftover = player.hand.length;
-    if (leftover > 0) {
-      player.shots += leftover;
-      const cardNames = player.hand.map((c) => CARDS_BY_ID[c.cardId]?.name || c.cardId);
-      penalties.push(`${player.name}: ${leftover} shot(s) [${cardNames.join(', ')}]`);
-
-      pushShotAlert(room, player, {
-        shots: leftover,
-        reason: 'cycle_end',
-        title: `FIM DO CICLO ${finishedCycle}!`,
-        subtitle: `Sobraram ${leftover} carta(s) na sua mão. Beba ${leftover} shot(s)!`,
-        leftoverCards: cardNames
-      });
-
-      room.discard.push(...player.hand);
-      player.hand = [];
+  for (const p of room.players) {
+    if (!p.roundVote) continue;
+    if (p.roundVote === 'correct') {
+      p.correctPicks += 1;
+    } else if (p.roundVote === 'miss') {
+      if (isImportant) {
+        // Buff do "Lagou": converte o shot da categoria importante em 2 marcas
+        const lagouBuff = consumePlayerBuff(p, 'convert_important_miss_to_marks');
+        if (lagouBuff) {
+          applyMarksWithOverflow(room, p, lagouBuff.marks ?? 2, { applyOverflow: true });
+          room.logs.unshift({
+            id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+            text: `📶 ${p.name} usou "${lagouBuff.cardName}": shot da rodada importante convertido em ${lagouBuff.marks ?? 2} marcas.`,
+            time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
+          });
+        } else {
+          p.shots += 1;
+          pushShotAlert(room, p, {
+            shots: 1,
+            reason: 'important_round_miss',
+            title: 'ERROU CATEGORIA IMPORTANTE (‼️)!',
+            subtitle: `${p.name} errou uma categoria importante: beba 1 shot.`
+          });
+        }
+      } else {
+        const marksPerMiss = doubleQuickMod ? doubleQuickMod.marksPerMiss ?? 2 : 1;
+        applyMarksWithOverflow(room, p, marksPerMiss, { applyOverflow: true });
+      }
     }
-    player.playedThisRound = false;
-    player.roundVote = null;
+    p.roundVote = null;
+  }
+}
+
+export function resolveCycleEnd(room, reason = 'cycle_end') {
+  if (room.cycleEndPenalty) {
+    for (const p of room.players) {
+      const remaining = p.hand.length;
+      if (remaining > 0) {
+        p.shots += remaining;
+        pushShotAlert(room, p, {
+          shots: remaining,
+          reason,
+          title: `FIM DO CICLO ${room.cycle}!`,
+          subtitle: `${p.name} terminou o ciclo com ${remaining} carta(s) na mão: beba ${remaining} shot(s).`
+        });
+      }
+    }
   }
 
-  const penaltyText = penalties.length > 0
-    ? `Punições de mão: ${penalties.join(' | ')}.`
-    : 'Ninguém ficou com cartas na mão!';
+  for (const p of room.players) {
+    room.discardPile.push(...p.hand);
+    p.hand = [];
+    p.playedThisRound = false;
+    p.roundVote = null;
+  }
 
-  if (finishMatch) {
+  room.revealHands = false;
+  room.roundModifiers = [];
+
+  if (room.cycle >= room.maxCycles) {
     room.status = 'finished';
-    room.revealHands = true;
-    addEvent(room, 'cycle', `${triggerLabel}: Fim do Ciclo ${finishedCycle}! ${penaltyText} Partida encerrada!`);
-  } else {
-    for (const player of room.players) {
-      dealCardsToPlayer(room, player, room.defaultHandSize, () => onDeckReshuffled(room));
-    }
-    room.round = targetRound;
-    room.cycle = getCycleFromRound(targetRound);
-    room.roundCategory = room.defaultRoundCategory;
-    room.revealHands = false;
-    addEvent(
-      room,
-      'cycle',
-      `${triggerLabel}: Ciclo ${finishedCycle} resolvido! ${penaltyText} Todos compraram ${room.defaultHandSize} carta(s) para o Ciclo ${room.cycle}.`
-    );
+    return;
   }
 
-  serverLog({
-    tag: 'CYCLE',
-    source: 'rulesEngine.js:resolveCycleInternal',
-    room,
-    action: `Ciclo ${finishedCycle} resolvido (${triggerLabel})`,
-    details: { finishMatch, targetRound, defaultHandSize: room.defaultHandSize, penaltiesCount: penalties.length }
+  room.cycle += 1;
+  room.round = (room.cycle - 1) * room.roundsPerCycle + 1;
+  room.roundCategory = room.defaultRoundCategory || 'important';
+
+  for (const p of room.players) {
+    dealCardsToPlayer(room, p, room.cardsPerCycle, () => onDeckReshuffled(room));
+  }
+}
+
+export function onDeckReshuffled(room) {
+  room.logs.unshift({
+    id: `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    text: 'Monte vazio: pilha de descarte reembaralhada automaticamente.',
+    time: new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })
   });
+}
+
+export function computeRanking(players) {
+  return [...players]
+    .sort((a, b) => {
+      if (b.correctPicks !== a.correctPicks) return b.correctPicks - a.correctPicks;
+      if (a.marks !== b.marks) return a.marks - b.marks;
+      if (a.shots !== b.shots) return a.shots - b.shots;
+      return a.name.localeCompare(b.name);
+    })
+    .map((p, idx) => ({
+      position: idx + 1,
+      id: p.id,
+      name: p.name,
+      correctPicks: p.correctPicks,
+      marks: p.marks,
+      shots: p.shots
+    }));
+}
+
+export function buildPublicState(room, viewerPlayerId) {
+  const isCycleEndRound = room.round % room.roundsPerCycle === 0;
+  const activeModifiers = (room.roundModifiers || []).filter((m) => !m.armOnNextRound);
+
+  return {
+    code: room.code,
+    status: room.status,
+    ownerId: room.ownerId,
+    round: room.round,
+    maxRounds: room.maxRounds,
+    cycle: room.cycle,
+    maxCycles: room.maxCycles,
+    roundsPerCycle: room.roundsPerCycle,
+    isCycleEndRound,
+    roundCategory: room.roundCategory,
+    defaultRoundCategory: room.defaultRoundCategory,
+    autoResolveCycle: room.autoResolveCycle,
+    maxMarks: room.maxMarks,
+    cardsPerCycle: room.cardsPerCycle,
+    cycleEndPenalty: room.cycleEndPenalty,
+    revealHands: room.revealHands,
+    roundModifiers: activeModifiers,
+    deckCount: room.deck.length,
+    discardCount: room.discardPile.length,
+    totalConfiguredCards: Object.values(room.deckConfig).reduce((sum, n) => sum + n, 0),
+    catalog: Object.values(CARDS_BY_ID),
+    deckConfig: room.deckConfig,
+    players: room.players.map((p) => {
+      const canSeeHand = p.id === viewerPlayerId || room.revealHands;
+      return {
+        id: p.id,
+        name: p.name,
+        avatar: p.avatar,
+        isOwner: p.id === room.ownerId,
+        marks: p.marks,
+        shots: p.shots,
+        correctPicks: p.correctPicks,
+        playedThisRound: p.playedThisRound,
+        roundVote: p.roundVote,
+        handCount: p.hand.length,
+        hand: canSeeHand ? p.hand : null,
+        buffs: p.buffs || []
+      };
+    }),
+    recentPlays: room.recentPlays.slice(0, 12),
+    shotAlerts: (room.shotAlerts || []).filter((a) => a.playerId === viewerPlayerId),
+    logs: room.logs.slice(0, 30),
+    ranking: room.status === 'finished' ? computeRanking(room.players) : []
+  };
 }

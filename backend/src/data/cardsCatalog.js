@@ -1,172 +1,194 @@
 export const CARDS_CATALOG = [
-  // Custo 0 (16 cartas — 4x cada)
+  // =========================================================
+  // SALVA GUARDA
+  // =========================================================
   {
-    id: 'premiere',
-    slug: 'premiere',
-    name: 'Premiere!',
+    id: 'nuh_uh',
+    name: 'Nuh uh',
+    slug: 'nuh-uh',
     cost: 0,
-    defaultCopies: 4,
-    condition: 'Quando um World Premiere ou trailer inédito for exibido.',
-    effect: 'Escolha um jogador: ele recebe +1 marca.'
+    category: 'Salva Guarda',
+    condition: 'Alguém usar uma carta que afete você.',
+    effect: 'Reverte as marcas que seriam aplicadas a você; o efeito em si não é anulado.',
+    defaultCopies: 4
   },
   {
-    id: 'aplauso',
-    slug: 'aplauso',
-    name: 'Aplauso',
+    id: 'ajuda_do_dono',
+    name: 'Ajuda do Dono',
+    slug: 'ajuda-do-dono',
     cost: 0,
-    defaultCopies: 4,
-    condition: 'Quando o apresentador ou vencedor pedir aplausos ou fizer discurso longo.',
-    effect: 'Remova 1 marca do seu próprio contador.'
+    category: 'Salva Guarda',
+    condition: 'A logo do The Game Awards aparecer na transmissão.',
+    effect: 'Remove 1 marca de um jogador à escolha.',
+    defaultCopies: 4
   },
   {
-    id: 'comercial',
-    slug: 'comercial',
-    name: 'Comercial',
-    cost: 0,
-    defaultCopies: 4,
-    condition: 'Quando passar um comercial ou propaganda patrocinada no evento.',
-    effect: 'Descarte esta carta sem custo para esvaziar sua mão e evitar punição de ciclo.'
+    id: 'tribunal',
+    name: 'Tribunal',
+    slug: 'tribunal',
+    cost: 1,
+    category: 'Salva Guarda',
+    condition: 'Alguém acertou na categoria atual.',
+    effect: 'Essa pessoa escolhe entre remover 2 marcas suas ou receber 1 marca.',
+    defaultCopies: 3
   },
   {
-    id: 'hype',
-    slug: 'hype',
-    name: 'Hype',
-    cost: 0,
-    defaultCopies: 4,
-    condition: 'Quando anunciarem uma sequência ou franquia muito aguardada.',
-    effect: 'Compre 1 carta do monte imediatamente ou dê +1 marca a quem errou a rodada.'
+    id: 'lagou',
+    name: 'Lagou',
+    slug: 'lagou',
+    cost: 1,
+    category: 'Salva Guarda',
+    condition: 'Você errou uma categoria importante.',
+    effect: 'Converte o shot da categoria importante em 2 marcas.',
+    defaultCopies: 3
+  },
+  {
+    id: 'bob',
+    name: 'Bob',
+    slug: 'bob',
+    cost: 2,
+    category: 'Salva Guarda',
+    condition: 'Você imitou o Bob Esponja durante toda a rodada anterior.',
+    effect: 'Anula o seu próximo estouro ao atingir o limite de marcas.',
+    defaultCopies: 2
+  },
+  {
+    id: 'herois_nunca_morrem',
+    name: 'Heróis nunca morrem',
+    slug: 'herois-nunca-morrem',
+    cost: 2,
+    category: 'Salva Guarda',
+    condition: 'A maioria errou na categoria atual.',
+    effect: 'Remove todas as suas marcas e 2 marcas de cada jogador.',
+    defaultCopies: 2
   },
 
-  // Custo 1 (18 cartas — 3x cada)
+  // =========================================================
+  // PROVOCAR
+  // =========================================================
   {
-    id: 'fogo-amigo',
-    slug: 'fogo-amigo',
-    name: 'Fogo Amigo',
-    cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando você e outro jogador errarem a mesma categoria.',
-    effect: 'Transfira 1 marca do seu contador para o jogador alvo.'
+    id: 'calado',
+    name: 'Calado',
+    slug: 'calado',
+    cost: 0,
+    category: 'Provocar',
+    condition: 'Alguém acertou na categoria atual e comemorou.',
+    effect: 'Aplica 1 marca a essa pessoa.',
+    defaultCopies: 4
   },
   {
-    id: 'glitch',
-    slug: 'glitch',
-    name: 'Glitch',
-    cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando ocorrer falha técnica, corte brusco ou erro de microfone/teleprompter.',
-    effect: 'Anule a penalidade de marca que você receberia nesta rodada.'
+    id: 'perdeu_no_argumento',
+    name: 'Perdeu no argumento',
+    slug: 'perdeu-no-argumento',
+    cost: 0,
+    category: 'Provocar',
+    condition: 'Alguém gaguejou ao falar algo.',
+    effect: 'Aplica 1 marca a essa pessoa.',
+    defaultCopies: 4
   },
   {
-    id: 'paywall',
-    slug: 'paywall',
-    name: 'Paywall',
+    id: 'me_tira_da_boca',
+    name: 'Me tira da boca',
+    slug: 'me-tira-da-boca',
     cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando anunciarem DLC, passe de batalha ou jogo mobile/free-to-play.',
-    effect: 'Escolha um jogador: ele recebe +1 marca (ou toma 1 shot se já estiver a 1 marca de estourar).'
+    category: 'Provocar',
+    condition: 'Alguém falou o seu nome.',
+    effect: 'Aplica 2 marcas a essa pessoa.',
+    defaultCopies: 3
   },
   {
-    id: 'nerf',
-    slug: 'nerf',
-    name: 'Nerf',
+    id: 'juiz_ladrao',
+    name: 'Juiz ladrão',
+    slug: 'juiz-ladrao',
     cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando o líder do bolão acertar uma categoria.',
-    effect: 'O líder do bolão recebe +2 marcas no contador.'
+    category: 'Provocar',
+    condition: 'Alguém acertou na categoria atual e você errou.',
+    effect: 'Essa pessoa compra 1 carta.',
+    defaultCopies: 3
   },
   {
-    id: 'orquestra',
-    slug: 'orquestra',
-    name: 'Orquestra',
-    cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando a orquestra tocar música ao vivo ou apressar um discurso ("Wrap It Up").',
-    effect: 'Todos os outros jogadores recebem +1 marca.'
+    id: 'soberba_precede_a_queda',
+    name: 'Soberba precede a queda',
+    slug: 'soberba-precede-a-queda',
+    cost: 2,
+    category: 'Provocar',
+    condition: 'Alguém acertou na categoria atual.',
+    effect: 'Troca a sua quantidade de marcas com a dessa pessoa (após pagar o custo desta carta).',
+    defaultCopies: 2
   },
   {
-    id: 'zebra',
-    slug: 'zebra',
-    name: 'Zebra',
-    cost: 1,
-    defaultCopies: 3,
-    condition: 'Quando o vencedor da categoria for uma surpresa que quase ninguém apostou.',
-    effect: 'Quem acertou remove 2 marcas; se você errou, ignore sua punição nesta rodada.'
+    id: 'cair_atirando',
+    name: 'Cair atirando',
+    slug: 'cair-atirando',
+    cost: 3,
+    category: 'Provocar',
+    condition: 'Pagar o custo desta carta deve fazer você estourar.',
+    effect: 'Escolha outro jogador para estourar junto com você.',
+    defaultCopies: 2
   },
 
-  // Custo 2 (14 cartas — 3x Hotfix, 3x Troca, 3x Adiado, 3x Combo; 2x Cameo)
+  // =========================================================
+  // BOMBARDEIO
+  // =========================================================
   {
-    id: 'hotfix',
-    slug: 'hotfix',
-    name: 'Hotfix',
-    cost: 2,
-    defaultCopies: 3,
-    condition: 'A qualquer momento após o anúncio de uma categoria.',
-    effect: 'Zere suas marcas atuais sem tomar shot (aplicado após pagar o custo desta carta).'
+    id: 'lingua_presa',
+    name: 'Língua presa',
+    slug: 'lingua-presa',
+    cost: 0,
+    category: 'Bombardeio',
+    condition: 'Livre.',
+    effect: 'Durante a próxima rodada, todos que falarem palavras com S ou R recebem 1 marca.',
+    defaultCopies: 4
   },
   {
-    id: 'troca',
-    slug: 'troca',
-    name: 'Troca',
-    cost: 2,
-    defaultCopies: 3,
-    condition: 'Durante o intervalo ou antes da revelação do vencedor.',
-    effect: 'Troque sua contagem de marcas atual com a de outro jogador escolhido.'
+    id: 'amplificador',
+    name: 'Amplificador',
+    slug: 'amplificador',
+    cost: 1,
+    category: 'Bombardeio',
+    condition: 'Você acertou 2 rodadas seguidas.',
+    effect: 'Na próxima categoria rápida, erros valem 2 marcas para todos.',
+    defaultCopies: 3
   },
   {
-    id: 'adiado',
-    slug: 'adiado',
-    name: 'Adiado',
+    id: 'tavola_redonda',
+    name: 'Távola redonda',
+    slug: 'tavola-redonda',
     cost: 2,
-    defaultCopies: 3,
-    condition: 'Quando um trailer mostrar janela de lançamento distante ou sem data.',
-    effect: 'Pule sua punição de shot em Categoria Importante nesta rodada.'
+    category: 'Bombardeio',
+    condition: 'Alguém reclamou sobre bebida.',
+    effect: 'Todos elegem um jogador como o mais sóbrio; essa pessoa toma 1 shot.',
+    defaultCopies: 2
   },
   {
-    id: 'combo',
-    slug: 'combo',
-    name: 'Combo',
+    id: 'pego_no_flagra',
+    name: 'Pego no flagra',
+    slug: 'pego-no-flagra',
     cost: 2,
-    defaultCopies: 3,
-    condition: 'Quando o mesmo jogo vencer duas ou mais categorias no evento.',
-    effect: 'Escolha dois jogadores (ou um jogador duas vezes): aplique +2 marcas no total.'
+    category: 'Bombardeio',
+    condition: 'Alguém falou sobre uma carta.',
+    effect: 'Revela a mão de todos até o fim do ciclo.',
+    defaultCopies: 2
   },
   {
-    id: 'cameo',
-    slug: 'cameo',
-    name: 'Cameo',
-    cost: 2,
-    defaultCopies: 2,
-    condition: 'Quando uma celebridade de cinema, TV ou indústria aparecer no palco.',
-    effect: 'Escolha um jogador para descartar 1 carta aleatória ou receber +2 marcas.'
-  },
-
-  // Custo 3 (6 cartas — 2x cada)
-  {
-    id: 'crash',
-    slug: 'crash',
-    name: 'Crash',
+    id: 'dublagem',
+    name: 'Dublagem',
+    slug: 'dublagem',
     cost: 3,
-    defaultCopies: 2,
-    condition: 'A qualquer momento de uma categoria.',
-    effect: 'Escolha um jogador: ele estoura imediatamente (toma 1 shot e zera as marcas).'
+    category: 'Bombardeio',
+    condition: 'Livre.',
+    effect: 'Todos devem falar como um personagem característico na próxima rodada; quem não fizer recebe 2 marcas.',
+    defaultCopies: 2
   },
   {
-    id: 'reset',
-    slug: 'reset',
-    name: 'Reset',
+    id: 'ainda_nao_acabou',
+    name: 'Ainda não acabou',
+    slug: 'ainda-nao-acabou',
     cost: 3,
-    defaultCopies: 2,
-    condition: 'Ao final de qualquer rodada antes do fechamento do ciclo.',
-    effect: 'Todos os jogadores embaralham suas mãos de volta no monte e compram 2 novas cartas.'
-  },
-  {
-    id: 'roubo',
-    slug: 'roubo',
-    name: 'Roubo!',
-    cost: 3,
-    defaultCopies: 2,
-    condition: 'Quando a mesa considerar o prêmio injusto ("roubado").',
-    effect: 'Transfira o peso da rodada: escolha um jogador para tomar 1 shot imediato.'
+    category: 'Bombardeio',
+    condition: 'Esta é a sua última carta na mão.',
+    effect: 'Todos compram 1 carta.',
+    defaultCopies: 2
   }
 ];
 

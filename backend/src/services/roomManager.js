@@ -5,7 +5,7 @@ export {
   markPlayerDisconnected
 } from '../store/roomStore.js';
 
-export { buildPublicState as serializeRoomForPlayer } from '../engine/rulesEngine.js';
+export { serializeRoomForPlayer } from '../engine/roomSerializer.js';
 
 export {
   createRoom,

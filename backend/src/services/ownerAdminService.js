@@ -1,7 +1,6 @@
 import { getPlayerOrThrow } from '../store/roomStore.js';
 import { shuffleArray, buildDeckFromConfig, dealCardsToPlayer, reconcileDeckConfig } from '../engine/deckEngine.js';
 import {
-  MAX_ROUNDS,
   onDeckReshuffled,
   pushShotAlert,
   applyMarksWithOverflow,
@@ -24,7 +23,6 @@ function resetMatchState(room) {
   room.roundModifiers = [];
   room.discard = [];
   room.recentPlays = [];
-  room.shotAlerts = [];
   room.deck = buildDeckFromConfig(room.deckConfig);
 
   for (const player of room.players) {
@@ -32,8 +30,8 @@ function resetMatchState(room) {
     player.shots = 0;
     player.correctPicks = 0;
     player.hand = [];
-    player.shotAlerts = [],
     player.buffs = [];
+    player.shotAlerts = [];
     player.playedThisRound = false;
     player.roundVote = null;
     dealCardsToPlayer(room, player, room.defaultHandSize, () => onDeckReshuffled(room));
@@ -73,6 +71,7 @@ const COMMAND_HANDLERS = {
   },
 
   reshuffle_discard: (room) => {
+    room.discard = room.discard || [];
     const count = room.discard.length;
     if (count > 0) {
       room.deck.push(...room.discard);

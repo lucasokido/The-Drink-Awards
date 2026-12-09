@@ -53,7 +53,6 @@ function OpponentCardFan({ player, revealHands, tiltDeg }) {
           : `${count} carta(s) ocultas`
       }
     >
-      {/* Fileira principal de cartas sobrepostas */}
       <div className="opp-fan-row">
         {cardsToDraw.map((card, idx) => (
           <div
@@ -67,7 +66,6 @@ function OpponentCardFan({ player, revealHands, tiltDeg }) {
         {extraCount > 0 && <span className="opp-card-extra">+{extraCount}</span>}
       </div>
 
-      {/* Reflexo suave na superfície da mesa */}
       <div className="opp-fan-reflection" aria-hidden="true">
         {cardsToDraw.map((card, idx) => (
           <div
@@ -105,6 +103,10 @@ export default function PlayerCircle({
   onStepRound,
   onToggleCategory
 }) {
+  const baseUrl = import.meta.env.BASE_URL || './';
+  const markActiveSrc = `${baseUrl}assets/marks/mark-active.png`;
+  const markEmptySrc = `${baseUrl}assets/marks/mark-empty.png`;
+
   const { mePlayer, opponents } = useMemo(() => {
     const meIdx = players.findIndex((p) => p.id === myId);
     if (meIdx === -1) return { mePlayer: null, opponents: players };
@@ -127,7 +129,6 @@ export default function PlayerCircle({
   const isImportant = roundCategory === 'important';
   const nextCategory = isImportant ? 'quick' : 'important';
 
-  // Distribui oponentes no arco superior/lateral, deixando a base livre para o leque da mão
   const getOpponentLayout = (index, total) => {
     if (total === 1) {
       return { angleDeg: -90, tiltDeg: 0, side: 'top' };
@@ -165,17 +166,29 @@ export default function PlayerCircle({
         title={`Marcas: ${player.marks}/${maxMarks} • Shots: ${player.shots}`}
       >
         {renderPips ? (
-          Array.from({ length: maxMarks }).map((_, idx) => (
-            <span
-              key={idx}
-              className={`mark-heart ${idx < player.marks ? 'filled' : 'empty'}`}
-            >
-              ♥
-            </span>
-          ))
+          Array.from({ length: maxMarks }).map((_, idx) => {
+            const active = idx < player.marks;
+            return (
+              <img
+                key={idx}
+                src={active ? markActiveSrc : markEmptySrc}
+                alt=""
+                aria-hidden="true"
+                className={`mark-icon ${active ? 'filled' : 'empty'}`}
+                draggable={false}
+              />
+            );
+          })
         ) : (
           <span className="mark-compact">
-            ♥ {player.marks}/{maxMarks}
+            <img
+              src={markActiveSrc}
+              alt=""
+              aria-hidden="true"
+              className="mark-icon filled"
+              draggable={false}
+            />
+            {player.marks}/{maxMarks}
           </span>
         )}
       </div>
@@ -205,11 +218,9 @@ export default function PlayerCircle({
 
   return (
     <div className="arena-circle-stage">
-      {/* Anéis luminosos da mesa */}
       <div className="arena-ring outer" />
       <div className="arena-ring inner" />
 
-      {/* Monte de compras em perspectiva no quadrante superior esquerdo */}
       <div className="table-deck-pile" title={`${deckCount} carta(s) restantes no monte`}>
         <div className="deck-stack-3d">
           <div className="opp-card-back">
@@ -219,7 +230,6 @@ export default function PlayerCircle({
         <span className="deck-pile-count">{deckCount}</span>
       </div>
 
-      {/* Núcleo Central: Setas do Dono + Contador de Rodada + Categoria (‼️ / ⭕) */}
       <div className="round-core-wrapper">
         <div className="round-core-hub">
           {isOwner && (
@@ -281,7 +291,6 @@ export default function PlayerCircle({
           )}
         </div>
 
-        {/* Badge / Toggle da Categoria da Rodada (‼️ Importante ou ⭕ Rápida) */}
         {isOwner ? (
           <button
             type="button"
@@ -304,7 +313,6 @@ export default function PlayerCircle({
           </div>
         )}
 
-        {/* Modificadores ativos na rodada (ex.: Amplificador, Língua presa, Dublagem) */}
         {Array.isArray(roundModifiers) && roundModifiers.length > 0 && (
           <div className="round-modifiers-strip">
             {roundModifiers.map((mod) => (
@@ -320,7 +328,6 @@ export default function PlayerCircle({
         )}
       </div>
 
-      {/* Oponentes ao redor da mesa com leque de cartas + perfil compacto */}
       {opponents.map((player, index) => {
         const { angleDeg, tiltDeg, side } = getOpponentLayout(index, opponents.length);
         const rad = (angleDeg * Math.PI) / 180;
@@ -399,7 +406,6 @@ export default function PlayerCircle({
         );
       })}
 
-      {/* Perfil do Jogador Local ancorado no canto inferior esquerdo */}
       {mePlayer && (
         <button
           type="button"

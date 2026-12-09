@@ -9,10 +9,16 @@ export default function PlayedCardPopup({ playData, onDismiss }) {
   const [dragging, setDragging] = useState(false);
   const [exiting, setExiting] = useState(false);
   const [showText, setShowText] = useState(false);
+  const [hasImage, setHasImage] = useState(true);
 
   const startRef = useRef({ x: 0, y: 0, time: 0, moved: false });
 
   if (!playData) return null;
+
+  const baseUrl = import.meta.env.BASE_URL || './';
+  const cardImgSrc = playData.card?.slug
+    ? `${baseUrl}assets/cards/${playData.card.slug}.png`
+    : '';
 
   const handlePointerDown = (e) => {
     if (exiting) return;
@@ -44,16 +50,16 @@ export default function PlayedCardPopup({ playData, onDismiss }) {
     const dy = e.clientY - startRef.current.y;
     const dist = Math.hypot(dx, dy);
     const elapsed = Math.max(1, Date.now() - startRef.current.time);
-    const velocity = dist / elapsed; // px/ms
+    const velocity = dist / elapsed;
 
-    // Se quase não moveu, trata como clique/toque -> revela ou oculta texto da carta
     if (!startRef.current.moved && dist < 10) {
-      setShowText((prev) => !prev);
+      if (hasImage) {
+        setShowText((prev) => !prev);
+      }
       setOffset({ x: 0, y: 0 });
       return;
     }
 
-    // Se passou da distância ou teve swipe rápido, anima saindo da tela
     if (dist > SWIPE_THRESHOLD || (velocity > 0.65 && dist > 40)) {
       setExiting(true);
       const normX = dx / (dist || 1);
@@ -63,7 +69,6 @@ export default function PlayedCardPopup({ playData, onDismiss }) {
         onDismiss();
       }, 240);
     } else {
-      // Volta suavemente ao centro
       setOffset({ x: 0, y: 0 });
     }
   };
@@ -73,6 +78,21 @@ export default function PlayedCardPopup({ playData, onDismiss }) {
 
   return (
     <div className="played-popup-backdrop">
+      {/* Verificação silenciosa da imagem para definir o comportamento sem exibir .png */}
+      {cardImgSrc && (
+        <img
+          src={cardImgSrc}
+          alt=""
+          aria-hidden="true"
+          style={{ display: 'none' }}
+          onLoad={() => setHasImage(true)}
+          onError={() => {
+            setHasImage(false);
+            setShowText(true);
+          }}
+        />
+      )}
+
       <div
         className={`played-popup-stage ${dragging ? 'is-dragging' : ''} ${exiting ? 'is-exiting' : ''}`}
         style={{
@@ -93,26 +113,28 @@ export default function PlayedCardPopup({ playData, onDismiss }) {
           </span>
           <div className="played-popup-meta">
             <strong>{playData.playerName}</strong> jogou <span>{playData.card.name}</span>
-            {playData.targetName && (
-              <small> • Alvo: {playData.targetName}</small>
-            )}
+            {playData.targetName && <small> • Alvo: {playData.targetName}</small>}
           </div>
           {playData.exploded && (
             <span className="explode-pill">ESTOUROU! +1 SHOT</span>
           )}
         </div>
 
-        {/* Usa key baseada em showText para sincronizar o estado controlado */}
         <InteractiveCard
-          key={`${playData.playId}-${showText}`}
+          key={`${playData.playId}-${hasImage ? showText : 'no-art'}`}
           card={playData.card}
           size="lg"
-          initialShowText={showText}
-          disableToggle
+          initialShowText={!hasImage ? true : showText}
+          disableToggle={!hasImage}
         />
 
         <div className="played-popup-hint">
-          Toque na carta para {showText ? 'ver o PNG' : 'ler o texto'} • <strong>Arraste para fora</strong> para fechar
+          {hasImage ? (
+            <>
+              Toque na carta para {showText ? 'ver a arte' : 'ler o texto'} •{' '}
+            </>
+          ) : null}
+          <strong>Arraste para fora</strong> para fechar
         </div>
       </div>
     </div>

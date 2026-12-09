@@ -18,18 +18,50 @@ export default function InteractiveCard({
   const [imgError, setImgError] = useState(false);
 
   const baseUrl = import.meta.env.BASE_URL || './';
-  const src = `${baseUrl}assets/cards/${card.slug}.png`;
-  const accent = COST_COLORS[card.cost] || '#d4af37';
+  const src = card?.slug ? `${baseUrl}assets/cards/${card.slug}.png` : '';
+  const accent = COST_COLORS[card?.cost] || '#d4af37';
 
   const handleClick = (e) => {
     if (onClickOverride) {
       onClickOverride(e);
       return;
     }
-    if (!disableToggle) {
+    if (!imgError && !disableToggle) {
       setShowText((prev) => !prev);
     }
   };
+
+  if (imgError || !src) {
+    return (
+      <div
+        className={`icard icard-${size} icard-no-art is-text-open`}
+        style={{ '--card-accent': accent }}
+        onClick={handleClick}
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') handleClick(e);
+        }}
+      >
+        <div className="icard-text-overlay icard-text-direct">
+          <div className="icard-text-head">
+            <strong>{card?.name}</strong>
+            <span className="icard-text-cost">Custo {card?.cost ?? 0}</span>
+          </div>
+          <div className="icard-text-body">
+            {card?.condition && (
+              <p>
+                <span>CONDIÇÃO:</span> {card.condition}
+              </p>
+            )}
+            <p>
+              <span>EFEITO:</span> {card?.effect}
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
@@ -43,49 +75,44 @@ export default function InteractiveCard({
       }}
       title="Clique para alternar entre imagem PNG e texto da carta"
     >
-      {/* Camada da Arte PNG */}
-      {!imgError ? (
-        <img
-          className="icard-img"
-          src={src}
-          alt={card.name}
-          draggable={false}
-          onError={() => setImgError(true)}
-        />
-      ) : (
-        <div className="icard-fallback">
-          <span className="icard-kicker">TGA CARD</span>
-          <strong className="icard-fallback-title">{card.name}</strong>
-          <small className="icard-fallback-path">{card.slug}.png</small>
-        </div>
-      )}
+      <img
+        className="icard-img"
+        src={src}
+        alt={card?.name || 'Carta'}
+        draggable={false}
+        onError={() => {
+          setImgError(true);
+          setShowText(true);
+        }}
+      />
 
-      {/* Badge de custo */}
       <span className="icard-cost" style={{ backgroundColor: accent }}>
-        {card.cost}
+        {card?.cost ?? 0}
       </span>
 
-      {/* Indicador discreto de clique para ler */}
       {!showText && !disableToggle && (
         <span className="icard-tap-hint">Toque p/ texto</span>
       )}
 
-      {/* Sobreposição de Texto (revelada ao clicar na carta) */}
       {showText && (
         <div className="icard-text-overlay">
           <div className="icard-text-head">
-            <strong>{card.name}</strong>
-            <span className="icard-text-cost">Custo {card.cost}</span>
+            <strong>{card?.name}</strong>
+            <span className="icard-text-cost">Custo {card?.cost ?? 0}</span>
           </div>
           <div className="icard-text-body">
+            {card?.condition && (
+              <p>
+                <span>CONDIÇÃO:</span> {card.condition}
+              </p>
+            )}
             <p>
-              <span>CONDIÇÃO:</span> {card.condition}
-            </p>
-            <p>
-              <span>EFEITO:</span> {card.effect}
+              <span>EFEITO:</span> {card?.effect}
             </p>
           </div>
-          <span className="icard-text-foot">Toque novamente p/ ver arte</span>
+          {!disableToggle && (
+            <span className="icard-text-foot">Toque novamente p/ ver arte</span>
+          )}
         </div>
       )}
     </div>

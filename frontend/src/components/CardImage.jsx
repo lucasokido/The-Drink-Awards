@@ -10,43 +10,43 @@ const COST_COLORS = {
 export default function CardImage({ card, compact = false }) {
   const [imgError, setImgError] = useState(false);
   const baseUrl = import.meta.env.BASE_URL || './';
-  const src = `${baseUrl}assets/cards/${card.slug}.png`;
+  const src = card?.slug ? `${baseUrl}assets/cards/${card.slug}.png` : '';
+  const accent = COST_COLORS[card?.cost] || '#d4af37';
 
-  if (!imgError) {
+  if (!imgError && src) {
     return (
       <div className={`card-art ${compact ? 'compact' : ''}`}>
         <img
           src={src}
-          alt={card.name}
+          alt={card?.name || 'Carta'}
           onError={() => setImgError(true)}
           loading="lazy"
         />
-        <span
-          className="cost-badge"
-          style={{ backgroundColor: COST_COLORS[card.cost] || '#d4af37' }}
-        >
-          {card.cost}
+        <span className="cost-badge" style={{ backgroundColor: accent }}>
+          {card?.cost ?? 0}
         </span>
       </div>
     );
   }
 
-  // Fallback visual automático caso o PNG ainda não esteja em public/assets/cards/
   return (
     <div
-      className={`card-art fallback ${compact ? 'compact' : ''}`}
-      style={{ '--accent': COST_COLORS[card.cost] || '#d4af37' }}
+      className={`card-art fallback is-text-open ${compact ? 'compact' : ''}`}
+      style={{ '--accent': accent }}
     >
-      <span
-        className="cost-badge"
-        style={{ backgroundColor: COST_COLORS[card.cost] || '#d4af37' }}
-      >
-        {card.cost}
-      </span>
       <div className="fallback-inner">
-        <span className="fallback-tag">TGA</span>
-        <strong>{card.name}</strong>
-        {!compact && <small>/assets/cards/{card.slug}.png</small>}
+        <strong>{card?.name}</strong>
+        <span className="fallback-cost">Custo {card?.cost ?? 0}</span>
+        {!compact && card?.condition && (
+          <p className="fallback-line">
+            <span>CONDIÇÃO:</span> {card.condition}
+          </p>
+        )}
+        {!compact && card?.effect && (
+          <p className="fallback-line">
+            <span>EFEITO:</span> {card.effect}
+          </p>
+        )}
       </div>
     </div>
   );

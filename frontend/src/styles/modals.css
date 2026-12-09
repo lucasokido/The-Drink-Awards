@@ -482,3 +482,266 @@
   border-color: var(--gold);
   background: rgba(245, 158, 11, 0.14);
 }
+
+/* =========================================================
+   POPUPS CENTRALIZADOS (CARTA JOGADA E SHOTS)
+   ========================================================= */
+.played-popup-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 75;
+  background: rgba(2, 6, 23, 0.76);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 20px;
+}
+
+.played-popup-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  max-width: min(92vw, 440px);
+  touch-action: none;
+  user-select: none;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+  animation: popupEntrance 0.26s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.played-popup-stage.is-dragging,
+.played-popup-stage.is-exiting {
+  transition: none;
+}
+
+.played-popup-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 14px;
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.6);
+  font-size: 0.86rem;
+}
+
+.mini-avatar-circle {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  font-size: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+}
+
+.played-popup-meta span {
+  color: var(--gold-soft);
+  font-weight: 700;
+}
+
+.explode-pill {
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.28);
+  border: 1px solid #f87171;
+  color: #fecaca;
+  font-size: 0.72rem;
+  font-weight: 800;
+}
+
+.played-popup-hint {
+  font-size: 0.76rem;
+  color: var(--muted);
+  text-align: center;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--border);
+  padding: 5px 12px;
+  border-radius: 999px;
+}
+
+.shot-card-popup {
+  width: 100%;
+  max-width: 390px;
+  background: linear-gradient(160deg, #2a0c12, #140914 70%);
+  border: 2px solid rgba(248, 113, 113, 0.75);
+  border-radius: 20px;
+  padding: 22px 18px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 36px rgba(239, 68, 68, 0.35);
+}
+
+.shot-kicker {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  color: var(--gold-soft);
+}
+
+.shot-glass-icon {
+  font-size: 2.4rem;
+  line-height: 1;
+}
+
+.shot-title {
+  font-size: 1.25rem;
+  color: #fecaca;
+}
+
+.shot-amount-badge {
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: rgba(220, 38, 38, 0.32);
+  border: 1px solid rgba(252, 165, 165, 0.65);
+  color: #ffffff;
+  font-weight: 900;
+  font-size: 0.96rem;
+}
+
+.shot-subtitle {
+  color: #fde8e8;
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.shot-cards-list {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.shot-card-chips {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* =========================================================
+   CARTAS SEM IMAGEM (LAYOUT DE TEXTO DIRETO) E ÍCONES DE MARCA
+   ========================================================= */
+.icard-no-art {
+  background: #171717;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+.icard-text-overlay.icard-text-direct {
+  position: static;
+  inset: auto;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #f8fafc;
+}
+
+.icard-text-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding-bottom: 6px;
+}
+
+.icard-text-cost {
+  font-size: 0.72rem;
+  font-weight: 800;
+  color: var(--gold-soft);
+  white-space: nowrap;
+}
+
+.icard-text-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.76rem;
+  line-height: 1.38;
+}
+
+.icard-text-body span {
+  color: #ef4444;
+  font-weight: 800;
+  margin-right: 4px;
+}
+
+.card-art.fallback.is-text-open {
+  background: #171717;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.fallback-inner {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px;
+  text-align: left;
+  font-size: 0.72rem;
+}
+
+.fallback-cost {
+  color: var(--gold-soft);
+  font-weight: 700;
+}
+
+.fallback-line {
+  line-height: 1.3;
+  color: #e2e8f0;
+}
+
+.fallback-line span {
+  color: #ef4444;
+  font-weight: 800;
+}
+
+/* Ícones de Marca (substituem os corações) */
+.pnode-marks {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 3px;
+  min-height: 16px;
+}
+
+.mark-icon {
+  width: 14px;
+  height: 14px;
+  object-fit: contain;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.mark-icon.filled {
+  filter: drop-shadow(0 0 5px rgba(220, 38, 38, 0.55));
+}
+
+.mark-icon.empty {
+  opacity: 0.85;
+}
+
+.mark-compact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 800;
+  color: #f8fafc;
+}

@@ -66,9 +66,11 @@ export default function ShotPopup({ alertData, onDismiss }) {
         onPointerCancel={handlePointerUp}
       >
         <div className="shot-card-popup">
-          <span className="shot-kicker">
-            RODADA {alertData.round} • CICLO {alertData.cycle}
-          </span>
+          {alertData.round != null && alertData.cycle != null && (
+            <span className="shot-kicker">
+              RODADA {alertData.round} • CICLO {alertData.cycle}
+            </span>
+          )}
 
           <div className="shot-glass-icon" aria-hidden="true">🥃</div>
 

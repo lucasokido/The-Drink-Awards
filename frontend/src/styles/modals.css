@@ -745,3 +745,159 @@
   font-weight: 800;
   color: #f8fafc;
 }
+
+/* =========================================================
+   CATÁLOGO DO BARALHO EM JANELA POPUP CENTRALIZADA
+   ========================================================= */
+.deck-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 85;
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(6px);
+  display: grid;
+  place-items: center;
+  padding: 18px;
+}
+
+.deck-catalog-modal {
+  width: min(92vw, 980px);
+  max-height: 88dvh;
+  background: var(--sidebar-bg, #131824);
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.24));
+  border-radius: 18px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.78);
+  animation: popupEntrance 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.deck-catalog-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.deck-catalog-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border, rgba(148, 163, 184, 0.18));
+}
+
+.filter-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter-pills .pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 700;
+  background: var(--panel-alt, #1a2130);
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+.filter-pills .pill.active {
+  background: rgba(245, 158, 11, 0.2);
+  border-color: var(--gold);
+  color: var(--gold-soft);
+}
+
+.deck-catalog-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.deck-catalog-item {
+  background: var(--panel-alt, rgba(15, 23, 42, 0.72));
+  border: 1px solid var(--border, rgba(148, 163, 184, 0.2));
+  border-radius: 14px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.deck-catalog-item.is-zero {
+  opacity: 0.58;
+}
+
+.deck-catalog-art {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+}
+
+.deck-catalog-art .icard-fluid {
+  width: 100%;
+  min-height: 168px;
+}
+
+.deck-catalog-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px solid rgba(148, 163, 184, 0.14);
+}
+
+.deck-catalog-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.deck-catalog-meta strong {
+  font-size: 0.85rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.deck-catalog-meta .muted {
+  font-size: 0.72rem;
+}
+
+.qty-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: #0d1118;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 2px 4px;
+  flex-shrink: 0;
+}
+
+.qty-stepper button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background: var(--panel-alt);
+  font-weight: 900;
+}
+
+.qty-stepper span {
+  min-width: 20px;
+  text-align: center;
+  font-size: 0.82rem;
+  font-weight: 800;
+}

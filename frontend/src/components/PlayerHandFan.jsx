@@ -13,12 +13,12 @@ const CLICK_MAX_DIST = 10;
 function HandCardVisual({ card }) {
   const [imgError, setImgError] = useState(false);
   const baseUrl = import.meta.env.BASE_URL || './';
-  const src = `${baseUrl}assets/cards/${card.slug}.png`;
-  const accent = COST_COLORS[card.cost] || '#eab308';
+  const src = card?.slug ? `${baseUrl}assets/cards/${card.slug}.png` : '';
+  const accent = COST_COLORS[card?.cost] || '#eab308';
 
   return (
     <div className="fan-card-surface" style={{ '--card-accent': accent }}>
-      {!imgError ? (
+      {!imgError && src ? (
         <img
           src={src}
           alt={card.name}
@@ -26,16 +26,28 @@ function HandCardVisual({ card }) {
           onError={() => setImgError(true)}
         />
       ) : (
-        <div className="fan-card-fallback">
-          <span className="fan-card-kicker">TGA</span>
-          <strong>{card.name}</strong>
-          <small>Custo {card.cost}</small>
+        <div className="fan-card-fallback fan-card-info-layout">
+          <div className="fan-card-header">
+            <strong className="fan-card-title">{card.name}</strong>
+          </div>
+          <div className="fan-card-rules">
+            {card.condition && (
+              <p className="fan-card-line">
+                <span className="fan-card-label-tag">Condição:</span> {card.condition}
+              </p>
+            )}
+            {card.effect && (
+              <p className="fan-card-line">
+                <span className="fan-card-label-tag">Efeito:</span> {card.effect}
+              </p>
+            )}
+          </div>
         </div>
       )}
       <span className="fan-card-cost" style={{ backgroundColor: accent }}>
         {card.cost}
       </span>
-      <span className="fan-card-label">{card.name}</span>
+      {!imgError && src && <span className="fan-card-label">{card.name}</span>}
     </div>
   );
 }

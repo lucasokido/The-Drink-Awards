@@ -110,6 +110,47 @@
   gap: 5px;
 }
 
+.fan-card-fallback.fan-card-info-layout {
+  justify-content: flex-start;
+  align-items: stretch;
+  text-align: left;
+  padding: 8px 8px 8px;
+  padding-right: 32px;
+  gap: 4px;
+  overflow: hidden;
+}
+
+.fan-card-header {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.14);
+  padding-bottom: 3px;
+}
+
+.fan-card-title {
+  font-size: 0.72rem;
+  line-height: 1.15;
+  color: #f8fafc;
+  display: block;
+}
+
+.fan-card-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  overflow-y: auto;
+  font-size: 0.6rem;
+  line-height: 1.22;
+}
+
+.fan-card-line {
+  color: #e2e8f0;
+  word-break: break-word;
+}
+
+.fan-card-label-tag {
+  color: #f87171;
+  font-weight: 800;
+}
+
 .fan-card-kicker { color: var(--gold-soft); font-size: 0.6rem; letter-spacing: 0.14em; font-weight: 800; }
 .fan-card-fallback strong { font-size: 0.88rem; line-height: 1.15; }
 .fan-card-fallback small { font-size: 0.68rem; color: var(--muted); }

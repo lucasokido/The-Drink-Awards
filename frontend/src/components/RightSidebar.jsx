@@ -3,6 +3,20 @@ import { getAvatarEmoji } from '../data/avatars.js';
 import OwnerPanel from './OwnerPanel.jsx';
 import SidebarErrorBoundary from './SidebarErrorBoundary.jsx';
 
+function formatEventTime(ev) {
+  if (ev?.time) return ev.time;
+  if (ev?.timestamp) {
+    const parsed = new Date(ev.timestamp);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toLocaleTimeString('pt-BR', {
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    }
+  }
+  return '';
+}
+
 export default function RightSidebar({
   state,
   isOwner,
@@ -129,17 +143,17 @@ export default function RightSidebar({
             </div>
 
             <div className="wb-event-log">
-              {events.map((ev) => (
-                <div key={ev.id} className={`wb-log-line type-${ev.type}`}>
-                  <span className="wb-log-msg">{ev.message}</span>
-                  <span className="wb-log-time">
-                    {new Date(ev.timestamp).toLocaleTimeString('pt-BR', {
-                      hour: '2-digit',
-                      minute: '2-digit'
-                    })}
-                  </span>
-                </div>
-              ))}
+              {events.map((ev) => {
+                const formattedTime = formatEventTime(ev);
+                return (
+                  <div key={ev.id} className={`wb-log-line type-${ev.type}`}>
+                    <span className="wb-log-msg">{ev.text ?? ev.message ?? ''}</span>
+                    {formattedTime && (
+                      <span className="wb-log-time">{formattedTime}</span>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}

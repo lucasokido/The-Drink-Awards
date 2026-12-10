@@ -1,4 +1,19 @@
 @media (max-width: 1024px) {
+  .wb-shell {
+    height: 100dvh;
+    max-height: 100dvh;
+    overflow: hidden;
+  }
+
+  .wb-arena {
+    min-height: 0;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    overflow: hidden;
+  }
+
   .deck-catalog-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .dock-gesture-hint { display: none; }
 }
@@ -9,6 +24,7 @@
     top: 0;
     right: 0;
     bottom: 0;
+    z-index: 65;
     width: min(88vw, 340px);
     box-shadow: -12px 0 40px rgba(0, 0, 0, 0.7);
   }
@@ -18,8 +34,10 @@
   }
 
   .arena-circle-stage {
-    --rx: min(36vw, 185px);
-    --ry: min(27vh, 175px);
+    --rx: min(35vw, 175px);
+    --ry: min(22dvh, 155px);
+    height: min(46dvh, 360px);
+    min-height: 240px;
   }
 
   .player-node.side-left,
@@ -35,20 +53,56 @@
   .deck-catalog-modal { width: 96vw; height: 92dvh; padding: 14px; }
   .deck-catalog-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 
-  .uno-name-bar { width: 78px; font-size: 0.65rem; }
-  .opp-card-item { width: 22px; height: 32px; margin-left: -10px; }
-  .opp-fan-reflection { height: 14px; }
-  .uno-card-counter { width: 20px; height: 25px; font-size: 0.72rem; }
+  .uno-name-bar { width: 72px; font-size: 0.64rem; }
+  .opp-card-item { width: 20px; height: 28px; margin-left: -9px; }
+  .opp-fan-reflection { height: 12px; }
+  .uno-card-counter { width: 19px; height: 24px; font-size: 0.7rem; }
 
-  .me-corner-card { left: 8px; bottom: 4px; padding: 4px 6px; }
-  .player-hand-stage { height: clamp(118px, 20vh, 152px); }
-  .fan-card-slot { width: clamp(78px, 22vw, 104px); margin-left: -16px; }
+  .me-corner-card {
+    position: fixed;
+    left: 8px;
+    bottom: calc(56px + env(safe-area-inset-bottom, 0px));
+    z-index: 40;
+    padding: 4px 6px;
+    max-width: 108px;
+  }
+
+  .player-hand-stage {
+    height: clamp(112px, 18dvh, 144px);
+    padding-left: 114px;
+  }
+
+  .fan-card-slot { width: clamp(74px, 20vw, 98px); margin-left: -18px; }
+
+  .wb-bottom-dock {
+    position: relative;
+    z-index: 35;
+    padding: 6px 10px;
+    padding-bottom: max(6px, env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-width: 480px) {
+  .wb-top-hud {
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 6px 8px;
+  }
+
   .hud-pill { padding: 0 8px; font-size: 0.72rem; height: 28px; }
   .vote-toggle-opt { padding: 6px 8px; font-size: 0.74rem; }
   .vote-progress-pill { padding: 4px 8px; font-size: 0.7rem; }
   .round-cat-pill { padding: 4px 9px; font-size: 0.7rem; }
-  .me-corner-card { transform: scale(0.86); transform-origin: bottom left; }
+
+  .me-corner-card {
+    left: 6px;
+    bottom: calc(52px + env(safe-area-inset-bottom, 0px));
+    padding: 4px 6px;
+    max-width: 100px;
+    transform: none;
+  }
+
+  .player-hand-stage {
+    padding-left: 104px;
+  }
 }
